@@ -1,29 +1,10 @@
 name: Daily Local Event Crawler
-
 on:
-
 毎日 日本時間 朝6:00 (UTC 21:00) に自動実行
-
-schedule:
-- cron: '0 21 * * *'
-
+schedule: - cron: '0 21 * * *'
 GitHub画面の「Run workflow」ボタンからいつでも手動実行可能にする
-
-workflow_dispatch:
-inputs:
-dry_run:
-description: 'DBへ保存せず抽出テストのみ行う場合は true'
-required: false
-default: 'false'
-type: choice
-options:
-- 'false'
-- 'true'
-
-jobs:
-crawl-and-upsert:
-runs-on: ubuntu-latest
-
+workflow_dispatch: inputs: dry_run: description: 'DBへ保存せず抽出テストのみ行う場合は true' required: false default: 'false' type: choice options: - 'false' - 'true'
+jobs: crawl-and-upsert: runs-on: ubuntu-latest
 steps:
   - name: リポジトリのコードを取得
     uses: actions/checkout@v4
@@ -50,3 +31,4 @@ steps:
       else
         python event_crawler.py
       fi
+
