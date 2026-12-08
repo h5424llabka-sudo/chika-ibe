@@ -35,6 +35,88 @@ from pydantic import BaseModel, Field
 load_dotenv()
 
 # ---------------------------------------------------------
+# 1. 巡回対象サイト設定（自治体・観光協会のイベント一覧ページ）
+# ---------------------------------------------------------
+CRAWL_TARGETS = [
+    {
+        "source_name": "柏市観光協会・イベント一覧",
+        "url": "https://www.kankou-kashiwa.jp/event/",
+        "default_area": "千葉県柏市",
+    },
+    {
+        "source_name": "流山市・公式イベントカレンダー",
+        "url": "https://www.city.nagareyama.chiba.jp/event_calendar.html",
+        "default_area": "千葉県流山市",
+    },
+    {
+        "source_name": "松戸市・公式イベントカレンダー",
+        "url": "https://www.city.matsudo.chiba.jp/event/calendar/calendar.html",
+        "default_area": "千葉県松戸市",
+    },
+]
+
+# ---------------------------------------------------------
+# 2. LLM出力用スキーマ定義（フロントエンドのフィルターと完全一致）
+# ---------------------------------------------------------
+CategoryType = Literal[
+    "マルシェ・フリマ",
+    "お祭り・季節イベント",
+    "体験・ワークショップ",
+    "音楽・ステージ",
+    "商業施設イベント",
+]
+
+TagType = Literal[
+    "子ども向け",
+    "入場無料",
+    "駐車場あり",
+    "屋内・雨天OK",
+    "予約不要",
+]
+
+
+class ExtractedEvent(BaseModel):
+    title: str = Field(description="イベント名")
+    start_date: str = Field(description="開催開始日 (YYYY-MM-DD形式)")
+    end_date: str = Field(description="開催終了日 (YYYY-MM-DD形式、単日の場合はstart_dateと同じ)")
+    start_time: Optional[str] = Field(default="10:00", description="開始時刻 (HH:MM形式、不明時は10:00)")
+    end_time: Optional[str] = Field(default="16:00", description="終了時刻 (HH:MM形式、不明時は16:00)")
+    venue_name: str = Field(description="開催会場名・施設名")
+    address: str = Field(description="会場の住所（都道府県・市区町村から記載）")
+    categories: list[CategoryType] = Field(description="該当するカテゴリ（1〜2個）")
+    tags: list[TagType] = Field(default_factory=list, description="本文から読み取れるこだわり条件タグ")
+    weather_policy: Optional[str] = Field(default="詳細は公式サイトをご確認ください", description="雨天時の対応")
+    summary: str = Field(description="イベント内容の簡潔な要約（80〜140文字程度）")
+    detail_url: Optional[str] = Field(default=None, description="個別詳細ページのURL（あれば）")
+
+
+class ExtractedEventList(BaseModel):
+    events: list[ExtractedEvent] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------
+# 3. Webページ取得＆HTMLテキストクリーニング
+# ---------------------------------------------------------
+def fetch_and_clean_html(url: str, max_chars: int = 12000) -> str:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; ChikaIbeBot/1.0; +https://github.com/)"
+    }
+    res = requests.get(url, headers=headers, timeout=(5, 10))
+    res.raise_for_status()
+    if res.apparent_encoding:
+        res.encoding = res.apparent_encoding
+
+    soup = BeautifulSoup(res.text, "html.parser")
+    for tag in soup(["script", "style", "noscript", "iframe", "svg", "nav", "footer", "header"]):
+        tag.decompose()
+
+    main_area = soup.find("main") or soup.find("article") or soup.body or soup
+    lines = [line.strip() for line in main_area.get_text(separator="\n").splitlines() if line.strip()]
+    cleaned = "\n".join(lines)
+    return cleaned[:max_chars]
+
+
+# ---------------------------------------------------------
 # 4. Gemini API による構造化イベント抽出（混雑時の自動リトライ＆モデル切替付き）
 # ---------------------------------------------------------
 CANDIDATE_MODELS = [
