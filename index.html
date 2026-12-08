@@ -1,0 +1,1590 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ちかイベ - 自宅から行けるローカルイベント検索</title>
+
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet CSS & JS (OpenStreetMap表示用) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Supabase JS SDK v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    #mapContainer {
+      height: 520px;
+      width: 100%;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- ==================== ヘッダー ==================== -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <!-- アプリロゴ ＆ DB接続ステータス -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight shrink-0">ちかイベ</h1>
+            <button id="openDbModalBtn" type="button" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition truncate bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100" title="Supabase接続設定を開く">
+              <span id="dbStatusDot" class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+              <span id="dbStatusLabel" class="truncate">デモデータ表示中（DB未接続）</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 hidden sm:block">自宅から行けるお出かけイベント検索</p>
+        </div>
+      </div>
+
+      <!-- 現在の起点表示 ＆ 起点設定ボタン -->
+      <button id="openOriginModalBtn" type="button" class="flex items-center gap-2 bg-slate-100 hover:bg-slate-200/80 active:scale-[0.99] transition px-3 py-2 rounded-xl border border-slate-200/80 text-left max-w-[190px] sm:max-w-xs shrink-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"></span>
+        <div class="truncate">
+          <div class="text-[10px] font-medium text-slate-500 leading-none mb-0.5">現在の起点（自宅）</div>
+          <div id="headerOriginName" class="text-xs sm:text-sm font-semibold text-slate-800 truncate">流山市・南流山駅周辺</div>
+        </div>
+        <svg class="w-4 h-4 text-slate-500 shrink-0 ml-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== メインコンテンツ ==================== -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 space-y-5">
+
+    <!-- DB接続エラー通知バナー（Live DBエラー時のみ表示） -->
+    <div id="dbErrorBanner" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-rose-900">
+      <div class="flex items-start gap-2.5 text-xs sm:text-sm">
+        <svg class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+        </svg>
+        <div>
+          <div class="font-bold">Supabaseデータベースへの接続・検索に失敗しました</div>
+          <div id="dbErrorMessage" class="text-xs text-rose-700 mt-0.5">URL・Publishable Key、またはRPC関数 (search_nearby_events) の定義を確認してください。</div>
+        </div>
+      </div>
+      <button id="bannerOpenDbBtn" type="button" class="shrink-0 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition">
+        接続設定を確認
+      </button>
+    </div>
+
+    <!-- 検索・絞り込みコントロールパネル -->
+    <section class="bg-white rounded-2xl shadow-xs border border-slate-200/90 p-4 sm:p-5 space-y-4">
+
+      <!-- 1行目：日付選択 ＆ クイックプリセット -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <label for="datePicker" class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 shrink-0">
+            <svg class="w-4 h-4 text-brand-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+            </svg>
+            開催日を指定
+          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="date" id="datePicker" value="2026-12-12" class="px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white font-medium text-slate-800">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              <button type="button" data-date-preset="today" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+                今日
+              </button>
+              <button type="button" data-date-preset="tomorrow" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+                明日
+              </button>
+              <button type="button" data-date-preset="2026-12-12" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-brand-600 text-white border-brand-600">
+                今週末 12/12(土)
+              </button>
+              <button type="button" data-date-preset="2026-12-13" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+                12/13(日)
+              </button>
+              <button type="button" data-date-preset="all" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+                すべての日程
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- キーワード検索 -->
+        <div class="relative w-full md:w-64">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+          </svg>
+          <input type="text" id="keywordInput" placeholder="イベント名・会場・キーワード..." class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white">
+        </div>
+      </div>
+
+      <!-- 2行目：距離フィルター ＆ カテゴリ選択 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- 距離フィルター -->
+        <div>
+          <label class="block text-xs font-bold text-slate-500 mb-1.5">自宅からの距離範囲</label>
+          <div class="flex flex-wrap gap-1.5" id="distanceFilterGroup">
+            <button type="button" data-distance="all" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-brand-600 text-white border-brand-600 transition">指定なし</button>
+            <button type="button" data-distance="3" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">3km以内（自転車）</button>
+            <button type="button" data-distance="10" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">10km以内</button>
+            <button type="button" data-distance="25" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">25km以内（車）</button>
+          </div>
+        </div>
+
+        <!-- カテゴリ選択 -->
+        <div>
+          <label for="categorySelect" class="block text-xs font-bold text-slate-500 mb-1.5">イベントカテゴリ</label>
+          <select id="categorySelect" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium text-slate-800">
+            <option value="all">すべてのカテゴリ</option>
+            <option value="マルシェ・フリマ">マルシェ・フリマ</option>
+            <option value="お祭り・季節イベント">お祭り・季節イベント</option>
+            <option value="体験・ワークショップ">体験・ワークショップ</option>
+            <option value="音楽・ステージ">音楽・ステージ</option>
+            <option value="商業施設イベント">商業施設イベント</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 3行目：こだわり条件タグ（複数選択可） -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-xs font-bold text-slate-500">こだわり条件（複数選択可・すべて一致）</label>
+          <button type="button" id="resetFiltersBtn" class="text-xs text-brand-600 hover:text-brand-700 font-semibold hidden">条件をリセット</button>
+        </div>
+        <div class="flex flex-wrap gap-2" id="tagFilterGroup">
+          <button type="button" data-tag="子ども向け" class="tag-btn px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">子ども向け</button>
+          <button type="button" data-tag="入場無料" class="tag-btn px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">入場無料</button>
+          <button type="button" data-tag="駐車場あり" class="tag-btn px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">駐車場あり</button>
+          <button type="button" data-tag="屋内・雨天OK" class="tag-btn px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">屋内・雨天OK</button>
+          <button type="button" data-tag="予約不要" class="tag-btn px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">予約不要</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 検索結果バー：件数・並び替え・表示切替（リスト / 地図） -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-baseline gap-2">
+        <span class="text-sm text-slate-600">該当イベント:</span>
+        <span id="resultCount" class="text-xl font-bold text-slate-900">0</span>
+        <span class="text-sm text-slate-600">件</span>
+        <span id="activeDateLabel" class="text-xs font-medium px-2 py-0.5 rounded-lg bg-brand-50 text-brand-700 ml-1">2026/12/12(土)</span>
+      </div>
+
+      <div class="flex items-center gap-2 self-start sm:self-auto">
+        <!-- 並び替えセレクト -->
+        <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-2xs">
+          <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7.5 7.5 3m0 0L12 7.5M7.5 3v13.5m13.5 0L16.5 21m0 0L12 16.5m4.5 4.5V7.5" />
+          </svg>
+          <select id="sortSelect" class="text-xs sm:text-sm font-semibold text-slate-800 bg-transparent focus:outline-none pr-1">
+            <option value="distance_asc">自宅から近い順</option>
+            <option value="start_asc">開始時間が早い順</option>
+            <option value="end_asc">終了時間が近い順</option>
+          </select>
+        </div>
+
+        <!-- 表示切替タブ（リスト / マップ） -->
+        <div class="inline-flex rounded-xl bg-slate-200/80 p-1 border border-slate-200">
+          <button type="button" id="viewListBtn" class="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+            </svg>
+            リスト
+          </button>
+          <button type="button" id="viewMapBtn" class="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
+            </svg>
+            地図
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== リスト表示コンテナ ==================== -->
+    <section id="listViewContainer">
+      <!-- ローディングスケルトン（Supabase検索中に表示） -->
+      <div id="loadingSkeleton" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 animate-pulse">
+          <div class="flex justify-between"><div class="h-5 w-24 bg-slate-200 rounded-lg"></div><div class="h-6 w-20 bg-slate-200 rounded-lg"></div></div>
+          <div class="h-5 w-4/5 bg-slate-200 rounded"></div>
+          <div class="h-4 w-3/5 bg-slate-100 rounded"></div>
+          <div class="h-4 w-2/3 bg-slate-100 rounded"></div>
+          <div class="pt-3 border-t border-slate-100 flex justify-between"><div class="h-4 w-32 bg-slate-100 rounded"></div><div class="h-7 w-20 bg-slate-200 rounded-xl"></div></div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 animate-pulse hidden md:block">
+          <div class="flex justify-between"><div class="h-5 w-24 bg-slate-200 rounded-lg"></div><div class="h-6 w-20 bg-slate-200 rounded-lg"></div></div>
+          <div class="h-5 w-4/5 bg-slate-200 rounded"></div>
+          <div class="h-4 w-3/5 bg-slate-100 rounded"></div>
+          <div class="h-4 w-2/3 bg-slate-100 rounded"></div>
+          <div class="pt-3 border-t border-slate-100 flex justify-between"><div class="h-4 w-32 bg-slate-100 rounded"></div><div class="h-7 w-20 bg-slate-200 rounded-xl"></div></div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 animate-pulse hidden lg:block">
+          <div class="flex justify-between"><div class="h-5 w-24 bg-slate-200 rounded-lg"></div><div class="h-6 w-20 bg-slate-200 rounded-lg"></div></div>
+          <div class="h-5 w-4/5 bg-slate-200 rounded"></div>
+          <div class="h-4 w-3/5 bg-slate-100 rounded"></div>
+          <div class="h-4 w-2/3 bg-slate-100 rounded"></div>
+          <div class="pt-3 border-t border-slate-100 flex justify-between"><div class="h-4 w-32 bg-slate-100 rounded"></div><div class="h-7 w-20 bg-slate-200 rounded-xl"></div></div>
+        </div>
+      </div>
+
+      <div id="eventGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- JSでイベントカードを動的挿入 -->
+      </div>
+
+      <!-- 0件時のエンプティステート -->
+      <div id="emptyState" class="hidden bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.182 16.318A4.486 4.486 0 0 0 12.016 15a4.486 4.486 0 0 0-3.198 1.318M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9.75 9.75c0 .414-.168.75-.375.75S9 10.164 9 9.75 9.168 9 9.375 9s.375.336.375.75Zm-.375 0h.008v.015h-.008V9.75Zm5.625 0c0 .414-.168.75-.375.75s-.375-.336-.375-.75.168-.75.375-.75.375.336.375.75Zm-.375 0h.008v.015h-.008V9.75Z" />
+          </svg>
+        </div>
+        <h3 class="text-base font-bold text-slate-800">条件に合うイベントが見つかりませんでした</h3>
+        <p class="text-sm text-slate-500 max-w-md mx-auto">距離範囲を広げるか、日付・こだわり条件のフィルターを解除して再度お試しください。</p>
+        <button type="button" id="emptyResetBtn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 transition">
+          すべてのフィルターを解除
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== マップ表示コンテナ ==================== -->
+    <section id="mapViewContainer" class="hidden bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+      <div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1 font-semibold text-emerald-700">
+            <span class="w-3 h-3 rounded-full bg-emerald-500 inline-block border border-white shadow-2xs"></span> 自宅（起点）
+          </span>
+          <span class="inline-flex items-center gap-1 font-semibold text-brand-700">
+            <span class="w-3 h-3 rounded-full bg-brand-600 inline-block border border-white shadow-2xs"></span> イベント会場
+          </span>
+        </div>
+        <span>ピンをタップするとイベント概要と詳細ボタンが表示されます</span>
+      </div>
+      <div id="mapContainer"></div>
+    </section>
+  </main>
+
+  <!-- ==================== モーダル1：自宅（起点）設定 ==================== -->
+  <div id="originModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-900">自宅（検索の起点）を設定</h2>
+        <button id="closeOriginModalBtn" type="button" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5 max-h-[82vh] overflow-y-auto">
+        <!-- 住所・駅名から検索（国土地理院ジオコーディングAPI） -->
+        <div class="space-y-2">
+          <label for="gsiAddressInput" class="block text-xs font-bold text-slate-700">住所・郵便番号・駅名から検索（国土地理院API）</label>
+          <div class="flex gap-2">
+            <input type="text" id="gsiAddressInput" placeholder="例: 南流山駅、千葉県流山市鰭ヶ崎..." class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <button id="gsiSearchBtn" type="button" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold shrink-0 transition">
+              検索
+            </button>
+          </div>
+          <p id="gsiStatusMsg" class="text-xs text-slate-500 hidden"></p>
+          <!-- 検索候補リスト -->
+          <div id="gsiResultsList" class="hidden space-y-1.5 max-h-44 overflow-y-auto pt-1"></div>
+        </div>
+
+        <!-- 現在地取得ボタン -->
+        <div class="pt-3 border-t border-slate-100">
+          <button id="useGeolocationBtn" type="button" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+            </svg>
+            ブラウザの現在地を取得して設定
+          </button>
+          <p id="geoStatusMsg" class="text-xs text-slate-500 mt-1.5 text-center hidden"></p>
+        </div>
+
+        <!-- プリセット地点選択 -->
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+          <label class="block text-xs font-bold text-slate-700">エリアプリセットから選ぶ</label>
+          <div id="presetList" class="grid grid-cols-1 gap-2">
+            <!-- JSでプリセットボタン生成 -->
+          </div>
+        </div>
+
+        <!-- カスタム緯度・経度入力 -->
+        <div class="pt-3 border-t border-slate-100 space-y-2.5">
+          <label class="block text-xs font-bold text-slate-700">カスタム地点（名称・緯度・経度を直接入力）</label>
+          <input type="text" id="customOriginName" placeholder="地点名（例：自宅、最寄り駅）" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-0.5">緯度 (Latitude)</label>
+              <input type="number" step="any" id="customOriginLat" placeholder="35.8383" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-0.5">経度 (Longitude)</label>
+              <input type="number" step="any" id="customOriginLng" placeholder="139.9036" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+          </div>
+          <button id="saveCustomOriginBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold transition">
+            この座標を起点として保存
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== モーダル2：Supabase接続設定 ==================== -->
+  <div id="dbConfigModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-brand-600"></span>
+          <h2 class="text-base font-bold text-slate-900">Supabase DB 接続設定</h2>
+        </div>
+        <button id="closeDbModalBtn" type="button" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-sm">
+        <p class="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+          Supabaseプロジェクトの <strong>Project URL</strong> と <strong>Publishable key (sb_publishable_...)</strong> を保存すると、PostGIS空間検索（<code class="text-brand-700 font-mono">search_nearby_events</code>）を使った本番DBモードに切り替わります。未設定時は内蔵デモデータで動作します。
+        </p>
+
+        <div class="space-y-1.5">
+          <label for="supabaseUrlInput" class="block text-xs font-bold text-slate-700">SUPABASE_URL</label>
+          <input type="url" id="supabaseUrlInput" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono">
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="supabaseKeyInput" class="block text-xs font-bold text-slate-700">SUPABASE_ANON_KEY (Publishable key)</label>
+          <input type="password" id="supabaseKeyInput" placeholder="sb_publishable_..." class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono">
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 pt-2">
+          <button id="saveDbConfigBtn" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition">
+            保存してLive DBに接続
+          </button>
+          <button id="clearDbConfigBtn" type="button" class="py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition">
+            設定解除（デモへ戻す）
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== モーダル3：イベント詳細 ==================== -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+        <span id="modalCategoryBadge" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-50 text-brand-700">カテゴリ</span>
+        <button id="closeDetailModalBtn" type="button" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div>
+          <h2 id="modalTitle" class="text-lg sm:text-xl font-bold text-slate-900 leading-snug">イベントタイトル</h2>
+          <div id="modalTags" class="flex flex-wrap gap-1.5 mt-2"></div>
+        </div>
+
+        <!-- 距離・アクセスハイライト -->
+        <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-xl p-3.5 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-medium text-emerald-800">自宅からの直線距離</div>
+            <div class="text-lg font-extrabold text-emerald-900">
+              約 <span id="modalDistance">0.0</span> km
+            </div>
+          </div>
+          <div class="text-right text-xs text-emerald-800 space-y-0.5">
+            <div>自転車目安：<strong id="modalBikeTime">--</strong>分</div>
+            <div>車目安：<strong id="modalCarTime">--</strong>分</div>
+          </div>
+        </div>
+
+        <!-- 基本情報テーブル -->
+        <dl class="space-y-2.5 text-sm border-t border-slate-100 pt-3">
+          <div class="flex gap-3">
+            <dt class="w-24 text-slate-500 font-medium shrink-0">開催日時</dt>
+            <dd id="modalDateTime" class="text-slate-900 font-semibold"></dd>
+          </div>
+          <div class="flex gap-3">
+            <dt class="w-24 text-slate-500 font-medium shrink-0">会場</dt>
+            <dd class="text-slate-900">
+              <div id="modalVenue" class="font-semibold"></div>
+              <div id="modalAddress" class="text-xs text-slate-500 mt-0.5"></div>
+            </dd>
+          </div>
+          <div class="flex gap-3">
+            <dt class="w-24 text-slate-500 font-medium shrink-0">雨天時対応</dt>
+            <dd id="modalWeather" class="text-slate-800"></dd>
+          </div>
+          <div class="flex gap-3">
+            <dt class="w-24 text-slate-500 font-medium shrink-0">駐車場</dt>
+            <dd id="modalParking" class="text-slate-800"></dd>
+          </div>
+        </dl>
+
+        <div class="border-t border-slate-100 pt-3">
+          <h3 class="text-xs font-bold text-slate-500 mb-1">イベント概要</h3>
+          <p id="modalDescription" class="text-sm text-slate-700 leading-relaxed"></p>
+        </div>
+      </div>
+
+      <!-- アクションフッター -->
+      <div class="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row gap-2 shrink-0">
+        <a id="modalGmapLink" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-xs transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
+          </svg>
+          Googleマップで経路を見る
+        </a>
+        <a id="modalSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-sm font-semibold transition">
+          公式案内ページを開く
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知（alert代替） -->
+  <div id="toastBanner" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg">
+    メッセージ
+  </div>
+
+  <!-- ==================== フッター ==================== -->
+  <footer class="bg-white border-t border-slate-200 mt-10 py-5 text-center text-xs text-slate-500">
+    <p id="footerDataModeText">ちかイベ — デモデータモード（直線距離はHaversine公式で算出）</p>
+  </footer>
+
+  <!-- ==================== アプリケーションロジック ==================== -->
+  <script>
+    // ---------------------------------------------------------
+    // 0. クラウド公開時のデフォルトSupabase接続設定
+    //    ※DEFAULT_SUPABASE_ANON_KEY に Supabase の Publishable key (sb_publishable_...) を
+    //      貼り付けてから GitHub に保存すると、スマホで開いた瞬間からLive DBに接続されます。
+    //      （※Secret key (sb_secret_...) は絶対にここに書かないでください）
+    // ---------------------------------------------------------
+    const DEFAULT_SUPABASE_URL = 'https://dltmgnmdzyrmvdrntjjt.supabase.co/rest/v1/';
+    const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_87O5-yImdNYCzZR8MQS0iQ_Ro2bG6__';
+
+    // ---------------------------------------------------------
+    // 1. 起点プリセット & モックイベントデータ（デモ用）
+    // ---------------------------------------------------------
+    const ORIGIN_PRESETS = [
+      { id: 'minami-nagareyama', name: '流山市・南流山駅周辺', lat: 35.8383, lng: 139.9036 },
+      { id: 'otakanomori', name: '流山おおたかの森駅周辺', lat: 35.8716, lng: 139.9255 },
+      { id: 'kashiwa', name: '柏駅周辺（柏市）', lat: 35.8622, lng: 139.9708 },
+      { id: 'matsudo', name: '松戸駅周辺（松戸市）', lat: 35.7844, lng: 139.9007 },
+      { id: 'misato', name: '三郷中央駅周辺（三郷市）', lat: 35.8131, lng: 139.8789 }
+    ];
+
+    const EVENTS_DATA = [
+      {
+        id: 'evt_01',
+        title: '南流山駅前 冬のほっこりマルシェ＆キッチンカー',
+        date: '2026-12-12',
+        startTime: '10:00',
+        endTime: '15:30',
+        venue: '南流山中央公園',
+        address: '千葉県流山市南流山6-23',
+        lat: 35.8359,
+        lng: 139.9012,
+        category: 'マルシェ・フリマ',
+        tags: ['子ども向け', '入場無料', '予約不要'],
+        weatherPolicy: '小雨決行・荒天中止',
+        parking: '専用駐車場なし（近隣コインパーキング利用）',
+        description: '地元の人気パン屋、焼き菓子、温かいスープのキッチンカーなど約25店舗が集結。親子で楽しめるミニ縁日コーナーもあります。',
+        sourceUrl: 'https://example.com/events/minami-nagareyama-marche'
+      },
+      {
+        id: 'evt_02',
+        title: '流山おおたかの森 クリスマスクラフト体験会',
+        date: '2026-12-12',
+        startTime: '10:30',
+        endTime: '16:30',
+        venue: '流山おおたかの森S・C FLAPS イベントスペース',
+        address: '千葉県流山市おおたかの森南1-5-1',
+        lat: 35.8712,
+        lng: 139.9248,
+        category: '体験・ワークショップ',
+        tags: ['子ども向け', '屋内・雨天OK', '駐車場あり', '予約不要'],
+        weatherPolicy: '屋内開催のため雨天決行',
+        parking: '施設駐車場あり（買い物割引サービス対象）',
+        description: '松ぼっくりツリーやオリジナルスノードームを作る親子向けワークショップ。当日先着順で随時受付します。',
+        sourceUrl: 'https://example.com/events/otakanomori-craft'
+      },
+      {
+        id: 'evt_03',
+        title: '21世紀の森と広場 冬のバードウォッチング＆自然観察会',
+        date: '2026-12-12',
+        startTime: '09:30',
+        endTime: '12:00',
+        venue: '21世紀の森と広場 パークセンター前',
+        address: '千葉県松戸市千駄堀269',
+        lat: 35.8168,
+        lng: 139.9461,
+        category: '体験・ワークショップ',
+        tags: ['子ども向け', '入場無料', '駐車場あり'],
+        weatherPolicy: '雨天中止（当日朝7時に公式HPで発表）',
+        parking: '有料駐車場あり（西駐車場・南駐車場）',
+        description: '冬鳥が飛来する千駄堀池周辺をガイドと一緒に散策します。双眼鏡の無料貸し出しあり（数に限りあり）。',
+        sourceUrl: 'https://example.com/events/21forest-bird'
+      },
+      {
+        id: 'evt_04',
+        title: '三郷におどりプラザ 親子で楽しむウインターコンサート',
+        date: '2026-12-12',
+        startTime: '13:30',
+        endTime: '15:00',
+        venue: 'におどりプラザ 3階会議室・ホール',
+        address: '埼玉県三郷市中央1-14-2',
+        lat: 35.8124,
+        lng: 139.8798,
+        category: '音楽・ステージ',
+        tags: ['子ども向け', '入場無料', '屋内・雨天OK', '予約不要'],
+        weatherPolicy: '屋内開催のため雨天決行',
+        parking: '周辺有料駐車場をご利用ください',
+        description: '0歳から入場OK！クリスマスソングやアニメ映画の名曲を弦楽四重奏でお届けするアットホームなコンサート。',
+        sourceUrl: 'https://example.com/events/misato-concert'
+      },
+      {
+        id: 'evt_05',
+        title: '柏の葉T-SITE 冬のパンとコーヒーフェスティバル',
+        date: '2026-12-12',
+        startTime: '10:00',
+        endTime: '16:00',
+        venue: '柏の葉T-SITE メインテラス',
+        address: '千葉県柏市若柴227-1',
+        lat: 35.8946,
+        lng: 139.9519,
+        category: 'マルシェ・フリマ',
+        tags: ['入場無料', '駐車場あり', '予約不要'],
+        weatherPolicy: '小雨決行・強風荒天時は縮小開催',
+        parking: '柏の葉T-SITE駐車場あり',
+        description: '千葉・東京・茨城の人気ベーカリーと自家焙煎ロースターが20店舗以上出店。飲み比べチケットも販売。',
+        sourceUrl: 'https://example.com/events/kashiwanoha-bread'
+      },
+      {
+        id: 'evt_06',
+        title: 'ららぽーと新三郷 キッズ職業体験＆スタンプラリー',
+        date: '2026-12-12',
+        startTime: '11:00',
+        endTime: '17:00',
+        venue: 'ららぽーと新三郷 1F 屋内広場',
+        address: '埼玉県三郷市新三郷ららシティ3-1-1',
+        lat: 35.8594,
+        lng: 139.8658,
+        category: '商業施設イベント',
+        tags: ['子ども向け', '入場無料', '屋内・雨天OK', '駐車場あり', '予約不要'],
+        weatherPolicy: '屋内開催のため雨天決行',
+        parking: '施設駐車場あり（無料開放日）',
+        description: '館内ショップのお仕事体験とデジタルスタンプラリー。全スポット達成でお菓子の詰め合わせをプレゼント。',
+        sourceUrl: 'https://example.com/events/shinmisato-kids'
+      },
+      {
+        id: 'evt_07',
+        title: '古民家ギャラリー 歳末手づくり市＆お餅つき大会',
+        date: '2026-12-12',
+        startTime: '10:00',
+        endTime: '14:30',
+        venue: '流山本町 杜のアトリエ黎明',
+        address: '千葉県流山市流山6-562-2',
+        lat: 35.8532,
+        lng: 139.9038,
+        category: 'お祭り・季節イベント',
+        tags: ['子ども向け', '入場無料', '予約不要'],
+        weatherPolicy: '雨天時は屋内展示のみ実施',
+        parking: '台数限定（6台）あり・公共交通機関推奨',
+        description: '歴史ある本町エリアの古民家でつきたてお餅の振る舞い（11:30〜／13:00〜）と正月飾り・陶芸作品の展示販売を実施。',
+        sourceUrl: 'https://example.com/events/honcho-mochi'
+      },
+      {
+        id: 'evt_08',
+        title: '松戸南部市場 歳末感謝フェア＆マグロ解体ショー',
+        date: '2026-12-12',
+        startTime: '08:30',
+        endTime: '13:00',
+        venue: '松戸南部市場 関連食品棟前広場',
+        address: '千葉県松戸市松戸新田30',
+        lat: 35.7889,
+        lng: 139.9145,
+        category: 'お祭り・季節イベント',
+        tags: ['入場無料', '駐車場あり', '予約不要'],
+        weatherPolicy: '屋根付きエリアあり・雨天決行',
+        parking: '市場内無料駐車場あり（約300台）',
+        description: '10:30から生本マグロの迫力ある解体ショーと即売会を開催！旬の青果や精肉の特売も同時開催。',
+        sourceUrl: 'https://example.com/events/matsudo-ichiba'
+      },
+      {
+        id: 'evt_09',
+        title: '水元公園 冬のファミリーオリエンテーリング大会',
+        date: '2026-12-13',
+        startTime: '09:30',
+        endTime: '14:00',
+        venue: '都立水元公園 中央広場',
+        address: '東京都葛飾区水元公園3-2',
+        lat: 35.7875,
+        lng: 139.8705,
+        category: '体験・ワークショップ',
+        tags: ['子ども向け', '入場無料', '駐車場あり', '予約不要'],
+        weatherPolicy: '小雨決行・荒天中止',
+        parking: '公園有料駐車場あり',
+        description: '地図を片手に園内のチェックポイントを巡るファミリー向けウォークラリー。完走者には記念缶バッジを贈呈。',
+        sourceUrl: 'https://example.com/events/mizumoto-walk'
+      },
+      {
+        id: 'evt_10',
+        title: '柏駅東口 イルミネーション点灯＆ゴスペルライブ',
+        date: '2026-12-13',
+        startTime: '15:00',
+        endTime: '19:00',
+        venue: '柏駅東口 ダブルデッキ特設ステージ',
+        address: '千葉県柏市柏1-1-1',
+        lat: 35.8621,
+        lng: 139.9715,
+        category: '音楽・ステージ',
+        tags: ['入場無料', '予約不要'],
+        weatherPolicy: '荒天中止',
+        parking: '近隣有料駐車場をご利用ください',
+        description: '地元クワイアや学生バンドによるクリスマスライブステージ。17:00からは駅前の大型ツリーが一斉点灯します。',
+        sourceUrl: 'https://example.com/events/kashiwa-gospel'
+      },
+      {
+        id: 'evt_11',
+        title: 'テラスモール松戸 絵本読み聞かせ＆パペットシアター',
+        date: '2026-12-13',
+        startTime: '11:00',
+        endTime: '15:30',
+        venue: 'テラスモール松戸 2F こもれびステージ',
+        address: '千葉県松戸市八ヶ崎2-8-1',
+        lat: 35.8195,
+        lng: 139.9328,
+        category: '商業施設イベント',
+        tags: ['子ども向け', '入場無料', '屋内・雨天OK', '駐車場あり', '予約不要'],
+        weatherPolicy: '屋内開催のため雨天決行',
+        parking: '施設大型駐車場あり',
+        description: '大型絵本の読み聞かせと人形劇のステージ（11:00／13:00／15:00の3回公演）。',
+        sourceUrl: 'https://example.com/events/terracemall-ehon'
+      }
+    ];
+
+    // ---------------------------------------------------------
+    // 2. アプリケーション状態管理 ＆ Supabase クライアント
+    // ---------------------------------------------------------
+    const STORAGE_KEY = 'chika_ibe_origin_v1';
+    const SUPABASE_CONFIG_KEY = 'chika_ibe_supabase_config_v1';
+
+    let supabaseClient = null;
+    let dbConfig = { url: '', anonKey: '' };
+
+    function getLocalDateString(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    let state = {
+      origin: { ...ORIGIN_PRESETS[0] },
+      date: '2026-12-12',
+      keyword: '',
+      maxDistance: 'all',
+      category: 'all',
+      selectedTags: [],
+      sortBy: 'distance_asc',
+      viewMode: 'list',
+      currentEvents: []
+    };
+
+    let mapInstance = null;
+    let markersLayer = null;
+
+    // ---------------------------------------------------------
+    // 3. Supabase 接続管理
+    // ---------------------------------------------------------
+    function loadSupabaseConfig() {
+      try {
+        const raw = localStorage.getItem(SUPABASE_CONFIG_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.url && parsed.anonKey) {
+            dbConfig = { url: parsed.url.trim(), anonKey: parsed.anonKey.trim() };
+            initSupabaseClient();
+            updateDbStatusBadge();
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('Supabase設定読み込みエラー:', e);
+      }
+
+      if (DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_ANON_KEY) {
+        dbConfig = {
+          url: DEFAULT_SUPABASE_URL.trim(),
+          anonKey: DEFAULT_SUPABASE_ANON_KEY.trim()
+        };
+        initSupabaseClient();
+      }
+      updateDbStatusBadge();
+    }
+
+    function initSupabaseClient() {
+      if (dbConfig.url && dbConfig.anonKey && window.supabase) {
+        try {
+          supabaseClient = window.supabase.createClient(dbConfig.url, dbConfig.anonKey);
+        } catch (e) {
+          console.error('Supabaseクライアント初期化失敗:', e);
+          supabaseClient = null;
+        }
+      } else {
+        supabaseClient = null;
+      }
+    }
+
+    function isLiveDbMode() {
+      return Boolean(supabaseClient && dbConfig.url && dbConfig.anonKey);
+    }
+
+    function updateDbStatusBadge() {
+      const btn = document.getElementById('openDbModalBtn');
+      const dot = document.getElementById('dbStatusDot');
+      const label = document.getElementById('dbStatusLabel');
+      const footerText = document.getElementById('footerDataModeText');
+
+      if (isLiveDbMode()) {
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition truncate bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 animate-pulse';
+        label.textContent = 'Supabase Live DB';
+        footerText.textContent = 'ちかイベ — Supabase (PostgreSQL + PostGIS) リアルタイム距離検索モード';
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition truncate bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0';
+        label.textContent = 'デモデータ表示中（DB未接続）';
+        footerText.textContent = 'ちかイベ — デモデータモード（直線距離はHaversine公式で算出）';
+      }
+    }
+
+    function openDbModal() {
+      document.getElementById('supabaseUrlInput').value = dbConfig.url || DEFAULT_SUPABASE_URL || '';
+      document.getElementById('supabaseKeyInput').value = dbConfig.anonKey || '';
+      document.getElementById('dbConfigModal').classList.remove('hidden');
+    }
+
+    function closeDbModal() {
+      document.getElementById('dbConfigModal').classList.add('hidden');
+    }
+
+    // ---------------------------------------------------------
+    // 4. 距離計算 ＆ フォーマットユーティリティ
+    // ---------------------------------------------------------
+    function calculateDistanceKm(lat1, lng1, lat2, lng2) {
+      const R = 6371.0;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.round(R * c * 10) / 10;
+    }
+
+    function getTravelEstimates(distanceKm) {
+      const roadKm = distanceKm * 1.25;
+      const bikeMins = Math.max(3, Math.round((roadKm / 15) * 60));
+      const carMins = Math.max(3, Math.round((roadKm / 25) * 60));
+      return { bikeMins, carMins };
+    }
+
+    function formatJapaneseDate(dateStr) {
+      if (!dateStr || dateStr === 'all') return 'すべての日程';
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+      return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}(${weekdays[dt.getDay()]})`;
+    }
+
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      banner.textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(banner._timer);
+      banner._timer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 2800);
+    }
+
+    // ---------------------------------------------------------
+    // 5. 起点（自宅）の保存・読み込み
+    // ---------------------------------------------------------
+    function loadOriginFromStorage() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
+            state.origin = parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('起点設定の読み込みに失敗しました:', e);
+      }
+      updateOriginHeader();
+    }
+
+    function setOrigin(newOrigin, persist = true) {
+      state.origin = newOrigin;
+      if (persist) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(newOrigin));
+        } catch (e) {
+          console.warn('起点設定の保存に失敗しました:', e);
+        }
+      }
+      updateOriginHeader();
+      renderApp();
+      showToast(`起点を「${newOrigin.name}」に更新しました`);
+    }
+
+    function updateOriginHeader() {
+      document.getElementById('headerOriginName').textContent = state.origin.name;
+    }
+
+    // ---------------------------------------------------------
+    // 6. データ取得（Live DB RPC / デモフォールバック）＆ ソート
+    // ---------------------------------------------------------
+    function mapCategoryToDbFilter(uiCategory) {
+      if (!uiCategory || uiCategory === 'all') return null;
+      const parts = uiCategory.split('・');
+      return Array.from(new Set([uiCategory, ...parts]));
+    }
+
+    function normalizeDbRow(row) {
+      const catList = Array.isArray(row.categories) && row.categories.length > 0 ? row.categories : ['イベント'];
+      return {
+        id: row.id,
+        title: row.title,
+        date: row.start_date,
+        endDate: row.end_date || row.start_date,
+        startTime: row.start_time || '10:00',
+        endTime: row.end_time || '16:00',
+        venue: row.venue_name,
+        address: row.address,
+        lat: Number(row.lat),
+        lng: Number(row.lng),
+        category: catList[0],
+        categories: catList,
+        tags: Array.isArray(row.tags) ? row.tags : [],
+        weatherPolicy: row.weather_policy || '詳細は公式サイトをご確認ください',
+        parking: (Array.isArray(row.tags) && row.tags.includes('駐車場あり'))
+          ? '駐車場あり（詳細は案内を確認）'
+          : '近隣駐車場または公共交通機関をご利用ください',
+        description: row.summary || '地域で開催されるローカルイベントです。',
+        sourceUrl: row.source_url || '',
+        distance: typeof row.distance_km === 'number'
+          ? row.distance_km
+          : calculateDistanceKm(state.origin.lat, state.origin.lng, Number(row.lat), Number(row.lng))
+      };
+    }
+
+    function getDemoFilteredEvents() {
+      const enriched = EVENTS_DATA.map(evt => {
+        const distance = calculateDistanceKm(state.origin.lat, state.origin.lng, evt.lat, evt.lng);
+        return { ...evt, distance };
+      });
+
+      return enriched.filter(evt => {
+        if (state.date !== 'all' && evt.date !== state.date) return false;
+        if (state.maxDistance !== 'all' && evt.distance > Number(state.maxDistance)) return false;
+        if (state.category !== 'all' && evt.category !== state.category) return false;
+        if (state.selectedTags.length > 0) {
+          const hasAllTags = state.selectedTags.every(tag => evt.tags.includes(tag));
+          if (!hasAllTags) return false;
+        }
+        return true;
+      });
+    }
+
+    async function fetchAndSortEvents() {
+      const errorBanner = document.getElementById('dbErrorBanner');
+      let events = [];
+
+      if (isLiveDbMode()) {
+        try {
+          const maxKm = state.maxDistance === 'all' ? 200.0 : Number(state.maxDistance);
+          const filterCats = mapCategoryToDbFilter(state.category);
+          const filterTags = state.selectedTags.length > 0 ? state.selectedTags : null;
+
+          if (state.date === 'all') {
+            let query = supabaseClient
+              .from('events')
+              .select('*')
+              .order('start_date', { ascending: true })
+              .limit(100);
+
+            if (filterCats) query = query.overlaps('categories', filterCats);
+            if (filterTags) query = query.contains('tags', filterTags);
+
+            const { data, error } = await query;
+            if (error) throw error;
+            events = (data || [])
+              .map(normalizeDbRow)
+              .filter(ev => ev.distance <= maxKm);
+          } else {
+            const { data, error } = await supabaseClient.rpc('search_nearby_events', {
+              user_lat: state.origin.lat,
+              user_lng: state.origin.lng,
+              target_date: state.date,
+              max_distance_km: maxKm,
+              filter_categories: filterCats,
+              filter_tags: filterTags
+            });
+            if (error) throw error;
+            events = (data || []).map(normalizeDbRow);
+          }
+
+          errorBanner.classList.add('hidden');
+        } catch (err) {
+          console.error('Supabase RPCエラー:', err);
+          document.getElementById('dbErrorMessage').textContent =
+            `エラー詳細: ${err.message || '接続に失敗しました'}（接続設定を確認してください）`;
+          errorBanner.classList.remove('hidden');
+          events = [];
+        }
+      } else {
+        errorBanner.classList.add('hidden');
+        events = getDemoFilteredEvents();
+      }
+
+      if (state.keyword.trim() !== '') {
+        const q = state.keyword.trim().toLowerCase();
+        events = events.filter(evt => {
+          const targetText = `${evt.title} ${evt.venue} ${evt.address} ${evt.description} ${evt.tags.join(' ')}`.toLowerCase();
+          return targetText.includes(q);
+        });
+      }
+
+      events.sort((a, b) => {
+        if (state.sortBy === 'distance_asc') {
+          return a.distance - b.distance;
+        } else if (state.sortBy === 'start_asc') {
+          return a.startTime.localeCompare(b.startTime) || a.distance - b.distance;
+        } else if (state.sortBy === 'end_asc') {
+          return a.endTime.localeCompare(b.endTime) || a.distance - b.distance;
+        }
+        return 0;
+      });
+
+      state.currentEvents = events;
+      return events;
+    }
+
+    // ---------------------------------------------------------
+    // 7. UIレンダリング（カード一覧 / 地図）
+    // ---------------------------------------------------------
+    function renderEventCards(events) {
+      const grid = document.getElementById('eventGrid');
+      const emptyState = document.getElementById('emptyState');
+
+      if (events.length === 0) {
+        grid.innerHTML = '';
+        grid.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      grid.classList.remove('hidden');
+
+      grid.innerHTML = events.map(evt => {
+        const { bikeMins, carMins } = getTravelEstimates(evt.distance);
+        const distBadgeClass = evt.distance <= 3
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : evt.distance <= 10
+            ? 'bg-sky-50 text-sky-700 border-sky-200'
+            : 'bg-slate-100 text-slate-700 border-slate-200';
+
+        const tagsHtml = evt.tags.map(t =>
+          `<span class="px-2 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 text-slate-600">${t}</span>`
+        ).join('');
+
+        return `
+          <article class="bg-white rounded-2xl border border-slate-200/90 hover:border-brand-300 shadow-2xs hover:shadow-md transition flex flex-col justify-between overflow-hidden group">
+            <div class="p-4 sm:p-5 space-y-3">
+              <!-- 上部メタ：カテゴリ & 距離バッジ -->
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand-50 text-brand-700 truncate">
+                  ${evt.category}
+                </span>
+                <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold border ${distBadgeClass} shrink-0">
+                  約 ${evt.distance.toFixed(1)} km
+                </span>
+              </div>
+
+              <!-- タイトル -->
+              <h3 class="text-base font-bold text-slate-900 group-hover:text-brand-700 transition leading-snug line-clamp-2">
+                ${evt.title}
+              </h3>
+
+              <!-- 日時・会場 -->
+              <div class="space-y-1.5 text-xs text-slate-600">
+                <div class="flex items-center gap-1.5 font-semibold text-slate-800">
+                  <svg class="w-4 h-4 text-brand-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                  </svg>
+                  <span>${formatJapaneseDate(evt.date)} ${evt.startTime}〜${evt.endTime}</span>
+                </div>
+                <div class="flex items-start gap-1.5">
+                  <svg class="w-4 h-4 text-slate-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                  </svg>
+                  <span class="line-clamp-1">${evt.venue}</span>
+                </div>
+              </div>
+
+              <!-- 条件タグ -->
+              <div class="flex flex-wrap gap-1.5 pt-1">
+                ${tagsHtml}
+              </div>
+            </div>
+
+            <!-- カード下部：移動目安 & 詳細ボタン -->
+            <div class="px-4 py-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div class="text-[11px] text-slate-500 font-medium">
+                自転車約${bikeMins}分 / 車約${carMins}分
+              </div>
+              <button type="button" onclick="openEventDetail('${evt.id}')" class="px-3.5 py-1.5 rounded-xl bg-white hover:bg-brand-600 text-brand-700 hover:text-white border border-brand-200 hover:border-brand-600 text-xs font-bold transition shadow-2xs">
+                詳細を見る
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function initOrUpdateMap(events) {
+      if (!window.L) return;
+
+      if (!mapInstance) {
+        mapInstance = L.map('mapContainer').setView([state.origin.lat, state.origin.lng], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(mapInstance);
+        markersLayer = L.layerGroup().addTo(mapInstance);
+      }
+
+      markersLayer.clearLayers();
+      const bounds = [];
+
+      const homeIcon = L.divIcon({
+        className: 'custom-home-pin',
+        html: `<div style="background:#10b981;color:#fff;width:28px;height:28px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">家</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+      L.marker([state.origin.lat, state.origin.lng], { icon: homeIcon })
+        .bindPopup(`<strong>起点：${state.origin.name}</strong>`)
+        .addTo(markersLayer);
+      bounds.push([state.origin.lat, state.origin.lng]);
+
+      events.forEach((evt, idx) => {
+        const evtIcon = L.divIcon({
+          className: 'custom-evt-pin',
+          html: `<div style="background:#4f46e5;color:#fff;width:26px;height:26px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">${idx + 1}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+
+        const popupHtml = `
+          <div style="min-width:190px;font-family:sans-serif;">
+            <div style="font-size:11px;color:#4f46e5;font-weight:bold;">約 ${evt.distance.toFixed(1)} km・${evt.category}</div>
+            <div style="font-size:13px;font-weight:bold;margin:3px 0;color:#0f172a;">${evt.title}</div>
+            <div style="font-size:11px;color:#475569;margin-bottom:6px;">${evt.startTime}〜${evt.endTime} @ ${evt.venue}</div>
+            <button type="button" onclick="openEventDetail('${evt.id}')" style="background:#4f46e5;color:#fff;border:none;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:bold;cursor:pointer;width:100%;">
+              詳細を開く
+            </button>
+          </div>
+        `;
+
+        L.marker([evt.lat, evt.lng], { icon: evtIcon })
+          .bindPopup(popupHtml)
+          .addTo(markersLayer);
+        bounds.push([evt.lat, evt.lng]);
+      });
+
+      setTimeout(() => {
+        mapInstance.invalidateSize();
+        if (bounds.length > 1) {
+          mapInstance.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
+        } else {
+          mapInstance.setView([state.origin.lat, state.origin.lng], 12);
+        }
+      }, 60);
+    }
+
+    // ---------------------------------------------------------
+    // 8. 全体再描画コントロール
+    // ---------------------------------------------------------
+    function resolvePresetDate(preset) {
+      if (preset === 'today') return getLocalDateString(0);
+      if (preset === 'tomorrow') return getLocalDateString(1);
+      return preset;
+    }
+
+    async function renderApp() {
+      document.getElementById('activeDateLabel').textContent = formatJapaneseDate(state.date);
+
+      document.querySelectorAll('.date-preset-btn').forEach(btn => {
+        const presetVal = resolvePresetDate(btn.getAttribute('data-date-preset'));
+        if (presetVal === state.date) {
+          btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-300', 'hover:bg-slate-50');
+          btn.classList.add('bg-brand-600', 'text-white', 'border-brand-600');
+        } else {
+          btn.classList.remove('bg-brand-600', 'text-white', 'border-brand-600');
+          btn.classList.add('bg-white', 'text-slate-700', 'border-slate-300', 'hover:bg-slate-50');
+        }
+      });
+
+      const hasActiveFilter =
+        state.maxDistance !== 'all' ||
+        state.category !== 'all' ||
+        state.selectedTags.length > 0 ||
+        state.keyword.trim() !== '';
+      document.getElementById('resetFiltersBtn').classList.toggle('hidden', !hasActiveFilter);
+
+      const skeleton = document.getElementById('loadingSkeleton');
+      const grid = document.getElementById('eventGrid');
+      const emptyState = document.getElementById('emptyState');
+
+      if (isLiveDbMode() && state.viewMode === 'list') {
+        skeleton.classList.remove('hidden');
+        grid.classList.add('hidden');
+        emptyState.classList.add('hidden');
+      }
+
+      const filteredEvents = await fetchAndSortEvents();
+      skeleton.classList.add('hidden');
+
+      document.getElementById('resultCount').textContent = filteredEvents.length;
+
+      if (state.viewMode === 'list') {
+        document.getElementById('listViewContainer').classList.remove('hidden');
+        document.getElementById('mapViewContainer').classList.add('hidden');
+        renderEventCards(filteredEvents);
+      } else {
+        document.getElementById('listViewContainer').classList.add('hidden');
+        document.getElementById('mapViewContainer').classList.remove('hidden');
+        initOrUpdateMap(filteredEvents);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 9. モーダル操作（詳細モーダル ＆ 起点設定モーダル ＆ 国土地理院API検索）
+    // ---------------------------------------------------------
+    window.openEventDetail = function(eventId) {
+      const evt = state.currentEvents.find(item => item.id === eventId) || EVENTS_DATA.find(item => item.id === eventId);
+      if (!evt) return;
+
+      const dist = typeof evt.distance === 'number'
+        ? evt.distance
+        : calculateDistanceKm(state.origin.lat, state.origin.lng, evt.lat, evt.lng);
+      const { bikeMins, carMins } = getTravelEstimates(dist);
+
+      document.getElementById('modalCategoryBadge').textContent = evt.category;
+      document.getElementById('modalTitle').textContent = evt.title;
+      document.getElementById('modalDistance').textContent = dist.toFixed(1);
+      document.getElementById('modalBikeTime').textContent = bikeMins;
+      document.getElementById('modalCarTime').textContent = carMins;
+      document.getElementById('modalDateTime').textContent = `${formatJapaneseDate(evt.date)} ${evt.startTime} 〜 ${evt.endTime}`;
+      document.getElementById('modalVenue').textContent = evt.venue;
+      document.getElementById('modalAddress').textContent = evt.address;
+      document.getElementById('modalWeather').textContent = evt.weatherPolicy;
+      document.getElementById('modalParking').textContent = evt.parking;
+      document.getElementById('modalDescription').textContent = evt.description;
+
+      document.getElementById('modalTags').innerHTML = evt.tags.map(t =>
+        `<span class="px-2.5 py-0.5 text-xs font-medium rounded-lg bg-slate-100 text-slate-700">${t}</span>`
+      ).join('');
+
+      const gmapUrl = `https://www.google.com/maps/dir/?api=1&origin=${state.origin.lat},${state.origin.lng}&destination=${evt.lat},${evt.lng}`;
+      document.getElementById('modalGmapLink').href = gmapUrl;
+
+      const sourceLink = document.getElementById('modalSourceLink');
+      if (evt.sourceUrl) {
+        sourceLink.href = evt.sourceUrl;
+        sourceLink.classList.remove('hidden');
+      } else {
+        sourceLink.classList.add('hidden');
+      }
+
+      document.getElementById('detailModal').classList.remove('hidden');
+    };
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+    }
+
+    function openOriginModal() {
+      const presetList = document.getElementById('presetList');
+      presetList.innerHTML = ORIGIN_PRESETS.map(p => {
+        const isCurrent = Math.abs(p.lat - state.origin.lat) < 0.0005 && Math.abs(p.lng - state.origin.lng) < 0.0005;
+        return `
+          <button type="button" onclick="selectPresetOrigin('${p.id}')" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition ${isCurrent ? 'bg-brand-50 border-brand-500 text-brand-900 font-bold' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800 font-medium'}">
+            <span class="text-sm">${p.name}</span>
+            <span class="text-[11px] text-slate-400">${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}</span>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('geoStatusMsg').classList.add('hidden');
+      document.getElementById('gsiStatusMsg').classList.add('hidden');
+      document.getElementById('gsiResultsList').classList.add('hidden');
+      document.getElementById('originModal').classList.remove('hidden');
+    }
+
+    function closeOriginModal() {
+      document.getElementById('originModal').classList.add('hidden');
+    }
+
+    window.selectPresetOrigin = function(presetId) {
+      const found = ORIGIN_PRESETS.find(p => p.id === presetId);
+      if (found) {
+        setOrigin({ ...found }, true);
+        closeOriginModal();
+      }
+    };
+
+    // 国土地理院APIによる住所・駅名ジオコーディング検索
+    async function searchAddressWithGSI() {
+      const inputEl = document.getElementById('gsiAddressInput');
+      const statusEl = document.getElementById('gsiStatusMsg');
+      const resultsEl = document.getElementById('gsiResultsList');
+      const query = inputEl.value.trim();
+
+      if (!query) {
+        statusEl.textContent = '住所・郵便番号・駅名などを入力してください。';
+        statusEl.classList.remove('hidden');
+        resultsEl.classList.add('hidden');
+        return;
+      }
+
+      statusEl.textContent = '国土地理院APIで位置を検索中...';
+      statusEl.classList.remove('hidden');
+      resultsEl.classList.add('hidden');
+
+      try {
+        const url = `https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(query)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (!Array.isArray(data) || data.length === 0) {
+          statusEl.textContent = '該当する地点が見つかりませんでした。別の表記（例：駅名や市区町村名）をお試しください。';
+          return;
+        }
+
+        statusEl.classList.add('hidden');
+        resultsEl.innerHTML = data.slice(0, 6).map((item) => {
+          const title = (item.properties && item.properties.title) ? item.properties.title : query;
+          const coords = item.geometry && item.geometry.coordinates ? item.geometry.coordinates : [139.9036, 35.8383];
+          const lng = Number(coords[0]);
+          const lat = Number(coords[1]);
+          const encodedTitle = encodeURIComponent(title);
+          return `
+            <button type="button" onclick="applyGsiCandidate(decodeURIComponent('${encodedTitle}'), ${lat}, ${lng})" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-brand-200 bg-brand-50/60 hover:bg-brand-100 text-left transition">
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">${title}</div>
+                <div class="text-[11px] text-slate-500">緯度: ${lat.toFixed(4)} / 経度: ${lng.toFixed(4)}</div>
+              </div>
+              <span class="text-xs font-bold text-brand-700 shrink-0">選択</span>
+            </button>
+          `;
+        }).join('');
+        resultsEl.classList.remove('hidden');
+      } catch (err) {
+        console.error('GSIジオコーディングエラー:', err);
+        statusEl.textContent = '検索中に通信エラーが発生しました。時間をおいて再度お試しください。';
+      }
+    }
+
+    window.applyGsiCandidate = function(title, lat, lng) {
+      setOrigin({ name: title, lat: Number(lat), lng: Number(lng) }, true);
+      closeOriginModal();
+    };
+
+    // ---------------------------------------------------------
+    // 10. イベントリスナー初期化
+    // ---------------------------------------------------------
+    document.addEventListener('DOMContentLoaded', () => {
+      loadSupabaseConfig();
+      loadOriginFromStorage();
+
+      // Supabase接続設定モーダル操作
+      document.getElementById('openDbModalBtn').addEventListener('click', openDbModal);
+      document.getElementById('bannerOpenDbBtn').addEventListener('click', openDbModal);
+      document.getElementById('closeDbModalBtn').addEventListener('click', closeDbModal);
+      document.getElementById('dbConfigModal').addEventListener('click', (e) => {
+        if (e.target.id === 'dbConfigModal') closeDbModal();
+      });
+
+      document.getElementById('saveDbConfigBtn').addEventListener('click', () => {
+        const url = document.getElementById('supabaseUrlInput').value.trim();
+        const anonKey = document.getElementById('supabaseKeyInput').value.trim();
+        if (!url || !anonKey) {
+          showToast('SUPABASE_URL と Publishable key の両方を入力してください');
+          return;
+        }
+        dbConfig = { url, anonKey };
+        try {
+          localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify(dbConfig));
+        } catch (e) {
+          console.warn('Supabase設定保存エラー:', e);
+        }
+        initSupabaseClient();
+        updateDbStatusBadge();
+        closeDbModal();
+        showToast('Supabase Live DBモードに切り替えました');
+        renderApp();
+      });
+
+      document.getElementById('clearDbConfigBtn').addEventListener('click', () => {
+        dbConfig = { url: '', anonKey: '' };
+        supabaseClient = null;
+        try {
+          localStorage.removeItem(SUPABASE_CONFIG_KEY);
+        } catch (e) {}
+        document.getElementById('dbErrorBanner').classList.add('hidden');
+        updateDbStatusBadge();
+        closeDbModal();
+        showToast('DB接続設定を解除し、デモデータモードに戻しました');
+        renderApp();
+      });
+
+      // 国土地理院API住所・駅名検索
+      document.getElementById('gsiSearchBtn').addEventListener('click', searchAddressWithGSI);
+      document.getElementById('gsiAddressInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          searchAddressWithGSI();
+        }
+      });
+
+      // 日付ピッカー変更
+      const datePicker = document.getElementById('datePicker');
+      datePicker.addEventListener('change', (e) => {
+        state.date = e.target.value || 'all';
+        renderApp();
+      });
+
+      // 日付ワンタッププリセット
+      document.querySelectorAll('.date-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = resolvePresetDate(btn.getAttribute('data-date-preset'));
+          state.date = val;
+          datePicker.value = val === 'all' ? '' : val;
+          renderApp();
+        });
+      });
+
+      // キーワード検索
+      document.getElementById('keywordInput').addEventListener('input', (e) => {
+        state.keyword = e.target.value;
+        renderApp();
+      });
+
+      // 距離範囲ボタン
+      document.querySelectorAll('.dist-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.maxDistance = btn.getAttribute('data-distance');
+          document.querySelectorAll('.dist-btn').forEach(b => {
+            b.classList.remove('bg-brand-600', 'text-white', 'border-brand-600');
+            b.classList.add('bg-white', 'text-slate-700', 'border-slate-300', 'hover:bg-slate-50');
+          });
+          btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-300', 'hover:bg-slate-50');
+          btn.classList.add('bg-brand-600', 'text-white', 'border-brand-600');
+          renderApp();
+        });
+      });
+
+      // カテゴリ変更
+      document.getElementById('categorySelect').addEventListener('change', (e) => {
+        state.category = e.target.value;
+        renderApp();
+      });
+
+      // こだわり条件タグ（トグル）
+      document.querySelectorAll('.tag-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tag = btn.getAttribute('data-tag');
+          const idx = state.selectedTags.indexOf(tag);
+          if (idx >= 0) {
+            state.selectedTags.splice(idx, 1);
+            btn.classList.remove('bg-brand-50', 'text-brand-700', 'border-brand-500', 'font-bold');
+            btn.classList.add('bg-white', 'text-slate-700', 'border-slate-300', 'font-medium');
+          } else {
+            state.selectedTags.push(tag);
+            btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-300', 'font-medium');
+            btn.classList.add('bg-brand-50', 'text-brand-700', 'border-brand-500', 'font-bold');
+          }
+          renderApp();
+        });
+      });
+
+      // 条件リセット
+      function resetAllFilters() {
+        state.keyword = '';
+        state.maxDistance = 'all';
+        state.category = 'all';
+        state.selectedTags = [];
+
+        document.getElementById('keywordInput').value = '';
+        document.getElementById('categorySelect').value = 'all';
+
+        document.querySelectorAll('.dist-btn').forEach(b => {
+          const isAll = b.getAttribute('data-distance') === 'all';
+          b.className = isAll
+            ? 'dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-brand-600 text-white border-brand-600 transition'
+            : 'dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition';
+        });
+
+        document.querySelectorAll('.tag-btn').forEach(b => {
+          b.className = 'tag-btn px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition';
+        });
+
+        renderApp();
+      }
+      document.getElementById('resetFiltersBtn').addEventListener('click', resetAllFilters);
+      document.getElementById('emptyResetBtn').addEventListener('click', resetAllFilters);
+
+      // 並び替え変更
+      document.getElementById('sortSelect').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderApp();
+      });
+
+      // リスト / 地図 切替
+      const viewListBtn = document.getElementById('viewListBtn');
+      const viewMapBtn = document.getElementById('viewMapBtn');
+
+      viewListBtn.addEventListener('click', () => {
+        state.viewMode = 'list';
+        viewListBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition';
+        viewMapBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+        renderApp();
+      });
+
+      viewMapBtn.addEventListener('click', () => {
+        state.viewMode = 'map';
+        viewMapBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition';
+        viewListBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+        renderApp();
+      });
+
+      // 起点設定モーダル開閉
+      document.getElementById('openOriginModalBtn').addEventListener('click', openOriginModal);
+      document.getElementById('closeOriginModalBtn').addEventListener('click', closeOriginModal);
+      document.getElementById('originModal').addEventListener('click', (e) => {
+        if (e.target.id === 'originModal') closeOriginModal();
+      });
+
+      // ブラウザ現在地取得
+      document.getElementById('useGeolocationBtn').addEventListener('click', () => {
+        const statusMsg = document.getElementById('geoStatusMsg');
+        if (!navigator.geolocation) {
+          statusMsg.textContent = 'お使いのブラウザは位置情報取得に対応していません。';
+          statusMsg.classList.remove('hidden');
+          return;
+        }
+        statusMsg.textContent = '現在地を取得中...';
+        statusMsg.classList.remove('hidden');
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude } = pos.coords;
+            setOrigin({
+              name: `現在地 (${latitude.toFixed(3)}, ${longitude.toFixed(3)})`,
+              lat: latitude,
+              lng: longitude
+            }, true);
+            closeOriginModal();
+          },
+          () => {
+            statusMsg.textContent = '位置情報の取得が許可されませんでした。プリセットまたは住所検索をご利用ください。';
+          },
+          { enableHighAccuracy: true, timeout: 8000 }
+        );
+      });
+
+      // カスタム座標保存
+      document.getElementById('saveCustomOriginBtn').addEventListener('click', () => {
+        const nameInput = document.getElementById('customOriginName').value.trim() || 'カスタム自宅';
+        const latVal = parseFloat(document.getElementById('customOriginLat').value);
+        const lngVal = parseFloat(document.getElementById('customOriginLng').value);
+
+        if (isNaN(latVal) || isNaN(lngVal) || latVal < -90 || latVal > 90 || lngVal < -180 || lngVal > 180) {
+          showToast('有効な緯度・経度を入力してください');
+          return;
+        }
+
+        setOrigin({ name: nameInput, lat: latVal, lng: lngVal }, true);
+        closeOriginModal();
+      });
+
+      // 詳細モーダル閉じる
+      document.getElementById('closeDetailModalBtn').addEventListener('click', closeDetailModal);
+      document.getElementById('detailModal').addEventListener('click', (e) => {
+        if (e.target.id === 'detailModal') closeDetailModal();
+      });
+
+      // 初回描画
+      renderApp();
+    });
+  </script>
+</body>
+</html>
