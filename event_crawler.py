@@ -35,18 +35,18 @@ from pydantic import BaseModel, Field
 load_dotenv()
 
 # ---------------------------------------------------------
-# 1. 巡回ターゲット設定（流山市・柏市・松戸市の公式イベントカレンダー）
+# 1. 巡回ターゲット設定（流山市・柏市観光協会・松戸市のイベント一覧）
 # ---------------------------------------------------------
 CRAWL_TARGETS = [
+    {
+        "source_name": "柏市観光協会・イベント一覧",
+        "url": "https://www.kankou-kashiwa.jp/event/",
+        "default_area": "千葉県柏市",
+    },
     {
         "source_name": "流山市・公式イベントカレンダー",
         "url": "https://www.city.nagareyama.chiba.jp/event_calendar.html",
         "default_area": "千葉県流山市",
-    },
-    {
-        "source_name": "柏市・公式イベントカレンダー",
-        "url": "https://www.city.kashiwa.lg.jp/cgi-bin/event_cal_multi/calendar.cgi",
-        "default_area": "千葉県柏市",
     },
     {
         "source_name": "松戸市・公式イベントカレンダー",
@@ -118,8 +118,8 @@ class ExtractedEventList(BaseModel):
 # ---------------------------------------------------------
 # 3. Webページ取得＆HTMLテキストクレンジング
 # ---------------------------------------------------------
-def fetch_and_clean_html(url: str, max_chars: int = 35000) -> str:
-    response = requests.get(url, headers=HEADERS, timeout=20)
+def fetch_and_clean_html(url: str, max_chars: int = 16000) -> str:
+    response = requests.get(url, headers=HEADERS, timeout=(5, 10))
     response.raise_for_status()
     response.encoding = response.apparent_encoding
 
@@ -148,15 +148,18 @@ def extract_events_with_gemini(
     if not api_key:
         raise RuntimeError("環境変数 GEMINI_API_KEY が設定されていません。")
 
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=45000),
+    )
 
     prompt = f"""
 あなたは地域のローカルイベント情報を整理する専門のデータエンジニアです。
-以下のWebページテキストから、お出かけイベント（マルシェ、お祭り、ワークショップ、音楽ステージ、商業施設イベント等）の情報を抽出し、指定されたJSONスキーマに従って出力してください。
+以下のWebページテキストから、週末や休日に家族・個人でお出かけしやすいイベント（マルシェ、お祭り、ワークショップ、音楽ステージ、展示・体験イベント等）を優先して最大15件まで抽出し、指定されたJSONスキーマに従って出力してください。
 
 【抽出ルール】
 - 基準日（本日）: {reference_date.isoformat()}
-- すでに終了している過去のイベントは除外し、基準日以降に開催されるイベントのみを抽出してください。
+- すでに終了している過去のイベントや、乳幼児健診・定例の介護教室などの行政手続き系は除外し、基準日以降に開催されるお出かけイベントのみを最大15件抽出してください。
 - 年（YYYY）の記載が省略されている日付（例：「12月12日(土)」）は、基準日を参考に最も適切な西暦年を補完してください。
 - 住所に都道府県・市区町村が書かれていない場合は、デフォルトエリア「{default_area}」を補完してください。
 - イベント情報が見当たらないページの場合は、空のリスト `events: []` を返してください。
@@ -180,35 +183,46 @@ def extract_events_with_gemini(
         return []
 
     parsed = ExtractedEventList.model_validate_json(response.text)
-    return parsed.events
+    return parsed.events[:15]
 
 
 # ---------------------------------------------------------
-# 5. 国土地理院API ジオコーディング＆ID生成
+# 5. 国土地理院API ジオコーディング＆ID生成（キャッシュ付き高速版）
 # ---------------------------------------------------------
+_GEOCODE_CACHE: dict[str, tuple[float, float] | None] = {}
+
+
 def geocode_with_gsi(address: str, venue_name: str, default_area: str) -> tuple[float, float] | None:
     queries = [
         address,
         f"{default_area} {venue_name}",
-        venue_name,
         default_area,
     ]
     unique_queries = list(dict.fromkeys(q.strip() for q in queries if q and q.strip()))
 
     for q in unique_queries:
+        if q in _GEOCODE_CACHE:
+            cached = _GEOCODE_CACHE[q]
+            if cached is not None:
+                return cached
+            continue
+
         try:
             encoded = urllib.parse.quote(q)
             url = f"https://msearch.gsi.go.jp/address-search/AddressSearch?q={encoded}"
-            res = requests.get(url, timeout=10)
+            res = requests.get(url, timeout=(4, 6))
             res.raise_for_status()
             data = res.json()
             if isinstance(data, list) and len(data) > 0:
                 lng, lat = data[0]["geometry"]["coordinates"]
-                return round(float(lat), 6), round(float(lng), 6)
+                coords = (round(float(lat), 6), round(float(lng), 6))
+                _GEOCODE_CACHE[q] = coords
+                return coords
+            _GEOCODE_CACHE[q] = None
         except Exception as e:
-            print(f"    [WARN] ジオコーディング通信エラー ({q}): {e}")
+            print(f"    [WARN] ジオコーディング通信エラー ({q}): {e}", flush=True)
         finally:
-            time.sleep(0.25)
+            time.sleep(0.15)
 
     return None
 
