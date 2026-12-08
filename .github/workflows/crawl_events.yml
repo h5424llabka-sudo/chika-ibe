@@ -1,16 +1,9 @@
-name: Daily Local Event Crawleron:
+name: Daily Local Event Crawler
+on:
 schedule:
 - cron: '0 21 * * *'
 workflow_dispatch:
-inputs:
-dry_run:
-description: 'テスト実行のみ行う場合は true'
-required: false
-default: 'false'
-type: choice
-options:
-- 'false'
-- 'true'jobs:
+jobs:
 crawl-and-upsert:
 runs-on: ubuntu-latest
 steps:
@@ -23,9 +16,4 @@ python-version: '3.11'
 GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
 SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-run: |
-if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-python event_crawler.py --dry-run
-else
-python event_crawler.py
-fi
+run: python event_crawler.py
