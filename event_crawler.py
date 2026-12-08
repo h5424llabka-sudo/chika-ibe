@@ -244,10 +244,13 @@ def generate_event_id(start_date: str, title: str, venue_name: str) -> str:
 def upsert_to_supabase(records: list[dict]) -> int:
     from supabase import Client, create_client
 
-    supabase_url = os.environ.get("SUPABASE_URL")
-    supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-    if not supabase_url or not supabase_key:
+    raw_url = os.environ.get("SUPABASE_URL", "").strip()
+    supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not raw_url or not supabase_key:
         raise RuntimeError("環境変数 SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY が設定されていません。")
+
+    # Data API画面からコピーした際に末尾へ /rest/v1 が付いている場合は自動除去
+    supabase_url = re.sub(r"/rest/v1/?$", "", raw_url).rstrip("/")
 
     supabase: Client = create_client(supabase_url, supabase_key)
     res = supabase.table("events").upsert(records, on_conflict="id").execute()
