@@ -35,109 +35,16 @@ from pydantic import BaseModel, Field
 load_dotenv()
 
 # ---------------------------------------------------------
-# 1. 巡回ターゲット設定（流山市・柏市観光協会・松戸市のイベント一覧）
+# 4. Gemini API による構造化イベント抽出（混雑時の自動リトライ＆モデル切替付き）
 # ---------------------------------------------------------
-CRAWL_TARGETS = [
-    {
-        "source_name": "柏市観光協会・イベント一覧",
-        "url": "https://www.kankou-kashiwa.jp/event/",
-        "default_area": "千葉県柏市",
-    },
-    {
-        "source_name": "流山市・公式イベントカレンダー",
-        "url": "https://www.city.nagareyama.chiba.jp/event_calendar.html",
-        "default_area": "千葉県流山市",
-    },
-    {
-        "source_name": "松戸市・公式イベントカレンダー",
-        "url": "https://www.city.matsudo.chiba.jp/event/calendar/calendar.html",
-        "default_area": "千葉県松戸市",
-    },
+CANDIDATE_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash",
+    "gemini-3.1-flash-lite",
 ]
 
-# フロントエンドのフィルター選択肢と完全一致させるカテゴリ・タグ定義
-CategoryType = Literal[
-    "マルシェ・フリマ",
-    "お祭り・季節イベント",
-    "体験・ワークショップ",
-    "音楽・ステージ",
-    "商業施設イベント",
-]
 
-TagType = Literal[
-    "子ども向け",
-    "入場無料",
-    "駐車場あり",
-    "屋内・雨天OK",
-    "予約不要",
-]
-
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; ChikaIbeEventBot/1.0)"
-}
-
-
-# ---------------------------------------------------------
-# 2. Gemini Structured Outputs 用 Pydantic スキーマ定義
-# ---------------------------------------------------------
-class ExtractedEvent(BaseModel):
-    title: str = Field(description="イベントの正式名称（簡潔で分かりやすいタイトル）")
-    start_date: str = Field(description="開催開始日 (YYYY-MM-DD形式)")
-    end_date: str = Field(description="開催終了日 (YYYY-MM-DD形式。単日開催ならstart_dateと同じ値)")
-    start_time: str = Field(default="10:00", description="開始時刻 (HH:MM形式。不明な場合は10:00)")
-    end_time: str = Field(default="16:00", description="終了時刻 (HH:MM形式。不明な場合は16:00)")
-    venue_name: str = Field(description="開催会場名・施設名（例：南流山中央公園、〇〇ショッピングセンター）")
-    address: str = Field(description="会場の住所（都道府県・市区町村から記載。本文に詳細がなければdefault_areaと施設名を補完）")
-    categories: list[CategoryType] = Field(
-        description="最も当てはまるイベントカテゴリ（1〜2個選択）"
-    )
-    tags: list[TagType] = Field(
-        default_factory=list,
-        description="本文から読み取れる条件タグ（該当するもののみ選択）",
-    )
-    weather_policy: str = Field(
-        default="詳細は公式サイトをご確認ください",
-        description="雨天時の開催可否・対応（例：小雨決行・荒天中止、屋内開催のため雨天決行）",
-    )
-    summary: str = Field(
-        description="イベントの内容・見どころ・対象者などを80〜150文字程度で要約した説明文"
-    )
-    detail_url: Optional[str] = Field(
-        default=None,
-        description="個別イベントの詳細ページURLが本文・リンク内にあれば記載。なければnull",
-    )
-
-
-class ExtractedEventList(BaseModel):
-    events: list[ExtractedEvent] = Field(
-        default_factory=list,
-        description="Webページから抽出された今後のローカルイベント一覧",
-    )
-
-
-# ---------------------------------------------------------
-# 3. Webページ取得＆HTMLテキストクレンジング
-# ---------------------------------------------------------
-def fetch_and_clean_html(url: str, max_chars: int = 16000) -> str:
-    response = requests.get(url, headers=HEADERS, timeout=(5, 10))
-    response.raise_for_status()
-    response.encoding = response.apparent_encoding
-
-    soup = BeautifulSoup(response.text, "html.parser")
-
-    for tag in soup(["script", "style", "noscript", "iframe", "svg", "header", "footer", "nav", "aside"]):
-        tag.decompose()
-
-    raw_text = soup.get_text(separator="\n")
-    lines = [re.sub(r"\s+", " ", line).strip() for line in raw_text.splitlines()]
-    cleaned_text = "\n".join(line for line in lines if line)
-
-    return cleaned_text[:max_chars]
-
-
-# ---------------------------------------------------------
-# 4. Gemini API による構造化イベント抽出
-# ---------------------------------------------------------
 def extract_events_with_gemini(
     page_text: str,
     source_url: str,
@@ -169,21 +76,36 @@ def extract_events_with_gemini(
 {page_text}
 """
 
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=ExtractedEventList,
-            temperature=0.1,
-        ),
-    )
+    last_error = None
+    for model_name in CANDIDATE_MODELS:
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=ExtractedEventList,
+                        temperature=0.1,
+                    ),
+                )
+                if not response.text:
+                    return []
 
-    if not response.text:
-        return []
+                parsed = ExtractedEventList.model_validate_json(response.text)
+                print(f"  -> 使用モデル: {model_name}", flush=True)
+                time.sleep(1.0)
+                return parsed.events[:15]
+            except Exception as e:
+                last_error = e
+                err_str = str(e)
+                if "503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str:
+                    print(f"  [RETRY] {model_name} が混雑中のため待機して切替・再試行します...", flush=True)
+                    time.sleep(3 * (attempt + 1))
+                    continue
+                break
 
-    parsed = ExtractedEventList.model_validate_json(response.text)
-    return parsed.events[:15]
+    raise RuntimeError(f"全候補モデルで抽出に失敗しました: {last_error}")
 
 
 # ---------------------------------------------------------
