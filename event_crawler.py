@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 import urllib.parse
 from datetime import date, datetime, timezone
@@ -34,22 +35,22 @@ from pydantic import BaseModel, Field
 load_dotenv()
 
 # ---------------------------------------------------------
-# 1. 巡回ターゲット設定（必要に応じて対象地域のURLに書き換えてください）
+# 1. 巡回ターゲット設定（流山市・柏市・松戸市の公式イベントカレンダー）
 # ---------------------------------------------------------
 CRAWL_TARGETS = [
     {
-        "source_name": "流山市観光協会・イベント情報",
-        "url": "https://www.nagareyama-kankou.com/",
+        "source_name": "流山市・公式イベントカレンダー",
+        "url": "https://www.city.nagareyama.chiba.jp/event_calendar.html",
         "default_area": "千葉県流山市",
     },
     {
-        "source_name": "柏市・イベントカレンダー",
-        "url": "https://www.city.kashiwa.lg.jp/event/index.html",
+        "source_name": "柏市・公式イベントカレンダー",
+        "url": "https://www.city.kashiwa.lg.jp/cgi-bin/event_cal_multi/calendar.cgi",
         "default_area": "千葉県柏市",
     },
     {
-        "source_name": "松戸市観光協会・イベント",
-        "url": "https://www.matsudo-kankou.jp/",
+        "source_name": "松戸市・公式イベントカレンダー",
+        "url": "https://www.city.matsudo.chiba.jp/event/calendar/calendar.html",
         "default_area": "千葉県松戸市",
     },
 ]
@@ -72,7 +73,7 @@ TagType = Literal[
 ]
 
 HEADERS = {
-    "User-Agent": "ChikaIbeEventBot/1.0 (+https://example.com/bot-info; local-event-aggregator)"
+    "User-Agent": "Mozilla/5.0 (compatible; ChikaIbeEventBot/1.0)"
 }
 
 
@@ -117,23 +118,15 @@ class ExtractedEventList(BaseModel):
 # ---------------------------------------------------------
 # 3. Webページ取得＆HTMLテキストクレンジング
 # ---------------------------------------------------------
-def fetch_and_clean_html(url: str, max_chars: int = 18000) -> str:
-    response = requests.get(url, headers=HEADERS, timeout=15)
+def fetch_and_clean_html(url: str, max_chars: int = 35000) -> str:
+    response = requests.get(url, headers=HEADERS, timeout=20)
     response.raise_for_status()
     response.encoding = response.apparent_encoding
 
     soup = BeautifulSoup(response.text, "html.parser")
 
-    for tag in soup(["script", "style", "noscript", "iframe", "svg", "header", "footer", "nav"]):
+    for tag in soup(["script", "style", "noscript", "iframe", "svg", "header", "footer", "nav", "aside"]):
         tag.decompose()
-
-    for a_tag in soup.find_all("a", href=True):
-        href = a_tag["href"].strip()
-        if href and not href.startswith(("#", "javascript:", "mailto:", "tel:")):
-            abs_url = urllib.parse.urljoin(url, href)
-            link_text = a_tag.get_text(strip=True)
-            if link_text:
-                a_tag.string = f"{link_text} ({abs_url})"
 
     raw_text = soup.get_text(separator="\n")
     lines = [re.sub(r"\s+", " ", line).strip() for line in raw_text.splitlines()]
@@ -198,6 +191,7 @@ def geocode_with_gsi(address: str, venue_name: str, default_area: str) -> tuple[
         address,
         f"{default_area} {venue_name}",
         venue_name,
+        default_area,
     ]
     unique_queries = list(dict.fromkeys(q.strip() for q in queries if q and q.strip()))
 
@@ -214,7 +208,7 @@ def geocode_with_gsi(address: str, venue_name: str, default_area: str) -> tuple[
         except Exception as e:
             print(f"    [WARN] ジオコーディング通信エラー ({q}): {e}")
         finally:
-            time.sleep(0.3)
+            time.sleep(0.25)
 
     return None
 
@@ -243,10 +237,16 @@ def upsert_to_supabase(records: list[dict]) -> int:
 
 
 def run_pipeline(dry_run: bool = False):
+    if not os.environ.get("GEMINI_API_KEY"):
+        raise RuntimeError("GitHub Secrets の GEMINI_API_KEY が未設定です。")
+    if not dry_run and (not os.environ.get("SUPABASE_URL") or not os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
+        raise RuntimeError("GitHub Secrets の SUPABASE_URL または SUPABASE_SERVICE_ROLE_KEY が未設定です。")
+
     today = date.today()
     print(f"=== ちかイベ 自動収集バッチ開始 (基準日: {today.isoformat()}, dry_run={dry_run}) ===")
 
     all_db_records: list[dict] = []
+    error_count = 0
 
     for target in CRAWL_TARGETS:
         source_name = target["source_name"]
@@ -259,6 +259,7 @@ def run_pipeline(dry_run: bool = False):
             print(f"  -> 本文抽出完了 ({len(cleaned_text)} 文字)")
         except Exception as e:
             print(f"  [ERROR] ページ取得失敗のためスキップ: {e}")
+            error_count += 1
             continue
 
         print(f"[2/3] Gemini API でイベント情報を構造化抽出中...")
@@ -272,6 +273,7 @@ def run_pipeline(dry_run: bool = False):
             print(f"  -> {len(extracted_list)} 件のイベント候補を抽出")
         except Exception as e:
             print(f"  [ERROR] LLM抽出失敗のためスキップ: {e}")
+            error_count += 1
             continue
 
         print(f"[3/3] 国土地理院APIでジオコーディング＆レコード整形中...")
@@ -310,6 +312,8 @@ def run_pipeline(dry_run: bool = False):
 
     if not deduped_records:
         print("登録対象のイベントが0件のため終了します。")
+        if error_count == len(CRAWL_TARGETS):
+            sys.exit(1)
         return
 
     if dry_run:
