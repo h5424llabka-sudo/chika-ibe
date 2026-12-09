@@ -2,7 +2,7 @@
 ちかイベ (Chika-Ibe) - イベント情報自動収集・LLM構造化バッチ
 
 機能概要:
-1. 指定した自治体・観光協会・商業施設のWebページを取得し、本文テキストを抽出
+1. 指定した自治体・観光協会・商業施設・地域メディアのWebページを取得し、本文テキストを抽出
 2. Gemini API (Structured Outputs / Pydantic) を用いて、非構造化テキストから
    アプリのDBスキーマに準拠したイベント情報リストを自動抽出
 3. 国土地理院ジオコーディングAPIを用いて、住所・施設名から緯度(lat)・経度(lng)を自動付与
@@ -35,18 +35,23 @@ from pydantic import BaseModel, Field
 load_dotenv()
 
 # ---------------------------------------------------------
-# 1. 巡回対象サイト設定（自治体・観光協会のイベント一覧ページ）
+# 1. 巡回対象サイト設定（静的HTMLで確実に取得できるページ）
 # ---------------------------------------------------------
 CRAWL_TARGETS = [
+    {
+        "source_name": "流山おおたかの森S・C・イベント一覧",
+        "url": "https://www.otakanomori-sc.com/event/",
+        "default_area": "千葉県流山市おおたかの森南1-5-1",
+    },
+    {
+        "source_name": "号外NET 流山市・野田市（イベント）",
+        "url": "https://nagareyama-noda.goguynet.jp/category/cat_event/",
+        "default_area": "千葉県流山市",
+    },
     {
         "source_name": "柏市観光協会・イベント一覧",
         "url": "https://www.kankou-kashiwa.jp/event/",
         "default_area": "千葉県柏市",
-    },
-    {
-        "source_name": "流山市・公式イベントカレンダー",
-        "url": "https://www.city.nagareyama.chiba.jp/event_calendar.html",
-        "default_area": "千葉県流山市",
     },
     {
         "source_name": "松戸市・公式イベントカレンダー",
@@ -97,21 +102,29 @@ class ExtractedEventList(BaseModel):
 # ---------------------------------------------------------
 # 3. Webページ取得＆HTMLテキストクリーニング
 # ---------------------------------------------------------
-def fetch_and_clean_html(url: str, max_chars: int = 12000) -> str:
+def fetch_and_clean_html(url: str, max_chars: int = 8000) -> str:
     headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; ChikaIbeBot/1.0; +https://github.com/)"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     }
-    res = requests.get(url, headers=headers, timeout=(5, 10))
+    res = requests.get(url, headers=headers, timeout=(5, 12))
     res.raise_for_status()
     if res.apparent_encoding:
         res.encoding = res.apparent_encoding
 
     soup = BeautifulSoup(res.text, "html.parser")
-    for tag in soup(["script", "style", "noscript", "iframe", "svg", "nav", "footer", "header"]):
+    for tag in soup(["script", "style", "noscript", "iframe", "svg", "nav", "footer", "header", "aside"]):
         tag.decompose()
 
-    main_area = soup.find("main") or soup.find("article") or soup.body or soup
-    lines = [line.strip() for line in main_area.get_text(separator="\n").splitlines() if line.strip()]
+    # mainタグに十分な本文があれば優先し、短すぎる場合はbody全体を使う
+    main_area = soup.find("main")
+    if main_area:
+        main_lines = [line.strip() for line in main_area.get_text(separator="\n").splitlines() if line.strip()]
+        main_text = "\n".join(main_lines)
+        if len(main_text) >= 500:
+            return main_text[:max_chars]
+
+    body_area = soup.body or soup
+    lines = [line.strip() for line in body_area.get_text(separator="\n").splitlines() if line.strip()]
     cleaned = "\n".join(lines)
     return cleaned[:max_chars]
 
@@ -120,10 +133,9 @@ def fetch_and_clean_html(url: str, max_chars: int = 12000) -> str:
 # 4. Gemini API による構造化イベント抽出（混雑時の自動リトライ＆モデル切替付き）
 # ---------------------------------------------------------
 CANDIDATE_MODELS = [
-    "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
     "gemini-3.5-flash",
-    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
 ]
 
 
@@ -144,12 +156,13 @@ def extract_events_with_gemini(
 
     prompt = f"""
 あなたは地域のローカルイベント情報を整理する専門のデータエンジニアです。
-以下のWebページテキストから、週末や休日に家族・個人でお出かけしやすいイベント（マルシェ、お祭り、ワークショップ、音楽ステージ、展示・体験イベント等）を優先して最大15件まで抽出し、指定されたJSONスキーマに従って出力してください。
+以下のWebページテキストから、週末や休日に家族・個人でお出かけしやすいイベント（マルシェ、お祭り、ワークショップ、音楽ステージ、商業施設イベント、イルミネーション、展示等）を優先して最大15件まで抽出し、指定されたJSONスキーマに従って出力してください。
 
 【抽出ルール】
 - 基準日（本日）: {reference_date.isoformat()}
-- すでに終了している過去のイベントや、乳幼児健診・定例の介護教室などの行政手続き系は除外し、基準日以降に開催されるお出かけイベントのみを最大15件抽出してください。
-- 年（YYYY）の記載が省略されている日付（例：「12月12日(土)」）は、基準日を参考に最も適切な西暦年を補完してください。
+- すでに開催終了している過去のイベントや、開店・閉店ニュースのみの非イベント記事、行政手続き系（健診・介護教室など）は除外してください。
+- 基準日以降に開催されるイベント、または基準日現在で開催中の期間イベント（例：11月〜2月のイルミネーションやマーケット等）を抽出してください。
+- 年（YYYY）の記載が省略されている日付（例：「12月12日(土)」）は、基準日を参考に最も適切な西暦年を補完してください（12月基準で1月〜2月開催なら翌年）。
 - 住所に都道府県・市区町村が書かれていない場合は、デフォルトエリア「{default_area}」を補完してください。
 - イベント情報が見当たらないページの場合は、空のリスト `events: []` を返してください。
 - ページURL: {source_url}
@@ -160,7 +173,7 @@ def extract_events_with_gemini(
 
     last_error = None
     for model_name in CANDIDATE_MODELS:
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 response = client.models.generate_content(
                     model=model_name,
@@ -176,14 +189,15 @@ def extract_events_with_gemini(
 
                 parsed = ExtractedEventList.model_validate_json(response.text)
                 print(f"  -> 使用モデル: {model_name}", flush=True)
-                time.sleep(1.0)
+                time.sleep(1.5)
                 return parsed.events[:15]
             except Exception as e:
                 last_error = e
                 err_str = str(e)
                 if "503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str:
-                    print(f"  [RETRY] {model_name} が混雑中のため待機して切替・再試行します...", flush=True)
-                    time.sleep(3 * (attempt + 1))
+                    wait_sec = 5 * (2 ** attempt)
+                    print(f"  [RETRY] {model_name} が混雑中のため {wait_sec}秒 待機して再試行します...", flush=True)
+                    time.sleep(wait_sec)
                     continue
                 break
 
