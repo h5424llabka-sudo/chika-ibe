@@ -1,0 +1,8 @@
+# Python / local runtime
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# Differential crawl cache (persisted via GitHub Actions cache)
+.crawl_state.json

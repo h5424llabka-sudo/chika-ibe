@@ -8,7 +8,7 @@
 
 * **アプリ名:** ちかイベ（Chika-Ibe）
 * **コンセプト:** 指定した日付に、自宅（設定した起点）から無理なく行けるローカルイベントを距離順・条件別に素早く探せるWebアプリ
-* **現在の対象エリア:** 千葉県流山市・柏市・松戸市・埼玉県三郷市周辺（設定により任意エリアへ拡張可能）
+* **現在の対象エリア:** 千葉県流山市（鰭ヶ崎・南流山・おおたかの森）を中心に半径〜25km圏（柏市・松戸市・野田市・我孫子市・市川市・船橋市・埼玉県三郷市・吉川市・越谷市・草加市・東京都葛飾区・茨城県守谷市ほか）
 * **運用方針:** すべてクラウド上の無料枠（GitHub + Supabase + 国土地理院API + Gemini API）で自動稼働・公開する構成
 
 ---
@@ -42,12 +42,15 @@ chika-ibe/
 │   ├── icon-192.png                     # PWAアイコン（192x192）
 │   └── icon-512.png                     # PWAアイコン（512x512）
 ├── event_crawler.py                     # イベント自動収集・LLM構造化・Supabase登録バッチ
+├── crawl_targets.json                   # 巡回対象サイト設定（28サイト有効・エリア別・優先度付き）
+├── venues.json                          # 対象エリア主要施設の座標辞書（約78施設）
 ├── requirements.txt                     # Python依存パッケージ一覧
 ├── supabase/
 │   └── schema.sql                       # Supabase テーブル・RLS・PostGIS RPC 定義SQL
 ├── .github/
 │   └── workflows/
-│       └── crawl_events.yml             # GitHub Actions 定期実行ワークフロー（pipキャッシュ・concurrency対応）
+│       └── crawl_events.yml             # GitHub Actions 定期実行ワークフロー（差分キャッシュ・pipキャッシュ・concurrency対応）
+├── USER_MANUAL.md                       # 一般ユーザー向け操作マニュアル
 └── code_artifact.md                     # 本仕様書
 ```
 
@@ -168,33 +171,36 @@ create index if not exists events_date_idx on public.events (start_date, end_dat
 ## 6. 自動収集バッチ仕様 (`event_crawler.py`)
 
 ### 6-1. 処理パイプライン
-1. **HTML取得＆クリーニング (`fetch_and_clean_html`):**
+1. **巡回対象ロード ＆ HTML取得・クリーニング (`load_crawl_targets` / `fetch_and_clean_html`):**
+   * `crawl_targets.json` から `enabled: true` の巡回対象を読み込み（`--target` で部分絞り込み可）。
    * `requests` + `BeautifulSoup4` で不要タグ（`script`, `style`, `nav`, `footer`, `header`, `aside` 等）を除去。
    * 残存する `<a href="...">` を `[リンクテキスト](絶対URL)` 形式に変換したうえで、最大12,000文字の本文テキストを抽出し、個別詳細ページURL（`detail_url`）の抽出精度を確保。
-2. **Gemini API 構造化抽出 (`extract_events_with_gemini`):**
+2. **差分クロールキャッシュ判定 (`should_skip_by_cache`):**
+   * 抽出本文の SHA-256 ハッシュを `.crawl_state.json`（GitHub Actions の `actions/cache@v4` で永続化）と照合。
+   * 前回と内容が同一かつ `CRAWL_CACHE_REFRESH_DAYS`（既定3日）以内であれば Gemini API 呼び出しをスキップし、無料枠クォータと実行時間を節約（`--force` または手動実行の `force_refresh` で強制再抽出可）。
+3. **Gemini API 構造化抽出 (`extract_events_with_gemini`):**
    * 基準日は日本時間（JST / UTC+9）で算出（GitHub Actions の UTC 環境での1日ズレを防止）。
    * `google-genai` SDK の Structured Outputs (`response_schema=ExtractedEventList`) を使用。
-   * 混雑エラー（`503 UNAVAILABLE` / `429`）発生時は指数バックオフ（5秒→10秒→20秒）でリトライし、以下の順でモデルをフォールバック:
-     1. `gemini-3.8-flash`
-     2. `gemini-3.5-flash`
-     3. `gemini-3.5-flash-lite`
+   * 混雑エラー（`503 UNAVAILABLE` / `429`）発生時は指数バックオフ（5秒→10秒→20秒）でリトライし、環境変数 `GEMINI_MODELS`（未設定時は `gemini-3.8-flash` → `gemini-3.5-flash` → `gemini-3.5-flash-lite`）の順でモデルをフォールバック。
    * 1サイトあたり最大15件を抽出。
-3. **レコード単位バリデーション ＆ ジオコーディング (`validate_and_normalize_event` / `geocode_with_gsi`):**
+4. **レコード単位バリデーション ＆ ジオコーディング (`validate_and_normalize_event` / `geocode_with_gsi`):**
    * 日付形式（`YYYY-MM-DD`）・期間整合性（`end_date >= start_date`）・過去イベント除外（`end_date >= JST当日`）・時刻形式（`HH:MM`、不明時は推測せず `null`）・URLスキーム（`http/https`）を1件ずつ検証し、不正レコードのみ安全にスキップ・補正。
-   * まず対象エリア主要施設のローカル座標辞書（`KNOWN_VENUE_COORDS`）を照合し、未登録会場のみ 住所 → `デフォルトエリア + 会場名` → `デフォルトエリア` の優先順で国土地理院APIへ問い合わせ（エリア代表点へのフォールバック時は `[WARN]` ログを出力）。
+   * まず `venues.json` の主要施設ローカル座標辞書（約78施設）を照合し、未登録会場のみ 住所 → `デフォルトエリア + 会場名` → `デフォルトエリア` の優先順で国土地理院APIへ問い合わせ（エリア代表点へのフォールバック時は `[WARN]` ログを出力）。
    * 同一バッチ内で `_GEOCODE_CACHE` により重複リクエストを削減。
-4. **重複排除・Upsert・過去データ自動削除 (`upsert_to_supabase` / `cleanup_past_events`):**
-   * `title` / `venue_name` を NFKC 正規化＋記号/空白除去（`normalize_key_text`）した上で `evt_{YYYYMMDD}_{sha256[:12]}` の決定論的IDを生成し、表記ゆれによる重複登録を防止しつつ `on_conflict="id"` で Supabase へ Upsert。
-   * 実行時に `end_date < JST当日` となった終了済みイベントを Supabase から自動削除。
-   * `--dry-run` オプション指定時はDB書き込み・削除をスキップしJSON出力のみ実行。
+5. **クロスソース重複名寄せ・Upsert・過去データ自動削除 (`deduplicate_records` / `upsert_to_supabase` / `cleanup_past_events`):**
+   * `title` / `venue_name` を NFKC 正規化＋記号/空白除去（`normalize_key_text`）した上で `evt_{YYYYMMDD}_{sha256[:12]}` の決定論的IDを生成。
+   * さらに複数サイト間の重複（「同日＋350m以内＋タイトル類似度0.72以上または包含一致」）を統合し、公式ソース（`priority: 1`）を優先しつつ不足項目（時刻・タグ・カテゴリ）をマージ。
+   * `on_conflict="id"` で Supabase へ Upsert し、`end_date < JST当日` となった終了済みイベントを自動削除。
+   * `--dry-run` オプション指定時はDB書き込み・削除・キャッシュ更新をスキップしJSON出力のみ実行。
 
-### 6-2. 現在の巡回対象 (`CRAWL_TARGETS`)
-* 流山おおたかの森S・C・イベント一覧 (`https://www.otakanomori-sc.com/event/`)
-* 号外NET 流山市・野田市（イベント） (`https://nagareyama-noda.goguynet.jp/category/cat_event/`)
-* 柏市観光協会・イベント一覧 (`https://www.kankou-kashiwa.jp/event/`)
-* 松戸市・公式イベントカレンダー (`https://www.city.matsudo.chiba.jp/event/calendar/calendar.html`)
-
-*(※流山市公式イベントカレンダー `city.nagareyama.chiba.jp/event_calendar.html` はクライアント側JSによる動的描画のため、`requests` 単独では本文取得不可として上記2サイトへ切替済み)*
+### 6-2. 現在の巡回対象 (`crawl_targets.json` — 有効28サイト / 任意2サイト)
+* **流山・野田（3）:** 流山おおたかの森S・C、流山市観光協会、号外NET 流山市・野田市
+* **柏・我孫子（8）:** ららぽーと柏の葉、柏の葉T-SITE、モラージュ柏、道の駅しょうなん、柏市観光協会、号外NET 柏市、我孫子市公式、号外NET 我孫子市
+* **松戸（2）:** 松戸市公式イベントカレンダー、号外NET 松戸市
+* **三郷・吉川・越谷・草加（7）:** ららぽーと新三郷、イオンタウン吉川美南、イオンレイクタウンkaze、レイクタウンアウトレット、越谷市観光協会、号外NET 越谷市、号外NET 草加市
+* **葛飾・足立（3 + 任意1）:** アリオ亀有、葛飾区観光サイト、号外NET 葛飾区（任意: 号外NET 足立区）
+* **守谷・つくば（1 + 任意1）:** イオンタウン守谷（任意: 号外NET つくば市）
+* **市川・船橋（4）:** ふなばしアンデルセン公園、ららぽーとTOKYO-BAY、号外NET 市川市、号外NET 船橋市
 
 ---
 

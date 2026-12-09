@@ -98,7 +98,7 @@
         <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"></span>
         <div class="truncate">
           <div class="text-[10px] font-medium text-slate-500 leading-none mb-0.5">現在の起点（自宅）</div>
-          <div id="headerOriginName" class="text-xs sm:text-sm font-semibold text-slate-800 truncate">流山市・南流山駅周辺</div>
+          <div id="headerOriginName" class="text-xs sm:text-sm font-semibold text-slate-800 truncate">流山市・鰭ヶ崎周辺</div>
         </div>
         <svg class="w-4 h-4 text-slate-500 shrink-0 ml-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" />
@@ -622,6 +622,7 @@
     // 1. 起点プリセット & モックイベントデータ（デモ用）
     // ---------------------------------------------------------
     const ORIGIN_PRESETS = [
+      { id: 'hiregasaki', name: '流山市・鰭ヶ崎周辺', lat: 35.8417, lng: 139.9122 },
       { id: 'minami-nagareyama', name: '流山市・南流山駅周辺', lat: 35.8383, lng: 139.9036 },
       { id: 'otakanomori', name: '流山おおたかの森駅周辺', lat: 35.8716, lng: 139.9255 },
       { id: 'kashiwa', name: '柏駅周辺（柏市）', lat: 35.8622, lng: 139.9708 },

@@ -5,6 +5,12 @@ on:
     # 毎日 JST 06:00 (UTC 21:00) に自動実行
     - cron: "0 21 * * *"
   workflow_dispatch:
+    inputs:
+      force_refresh:
+        description: "差分キャッシュを無視して全サイトを再抽出する"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: crawl-events
@@ -13,7 +19,7 @@ concurrency:
 jobs:
   crawl:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -29,10 +35,24 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Restore differential crawl cache
+        uses: actions/cache@v4
+        with:
+          path: .crawl_state.json
+          key: crawl-state-${{ github.run_id }}
+          restore-keys: |
+            crawl-state-
+
       - name: Run event crawler
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
-        run: python -u event_crawler.py
+          FORCE_REFRESH: ${{ inputs.force_refresh }}
+        run: |
+          if [ "$FORCE_REFRESH" = "true" ]; then
+            python -u event_crawler.py --force
+          else
+            python -u event_crawler.py
+          fi

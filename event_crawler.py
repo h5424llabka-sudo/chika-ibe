@@ -2,21 +2,27 @@
 ちかイベ (Chika-Ibe) - イベント情報自動収集・LLM構造化バッチ
 
 機能概要:
-1. 指定した自治体・観光協会・商業施設・地域メディアのWebページを取得し、本文テキストを抽出
-2. Gemini API (Structured Outputs / Pydantic) を用いて、非構造化テキストから
-   アプリのDBスキーマに準拠したイベント情報リストを自動抽出
-3. 国土地理院ジオコーディングAPIを用いて、住所・施設名から緯度(lat)・経度(lng)を自動付与
-4. 決定論的ID（ハッシュ）を生成し、Supabase の `events` テーブルへ重複なく Upsert
+1. `crawl_targets.json` に定義された自治体・観光協会・商業施設・地域メディアのWebページを取得し、
+   リンクURLを保持した本文テキストを抽出
+2. 差分クロールキャッシュ (`.crawl_state.json`) により、前回から内容変化がないページの
+   Gemini API 呼び出しをスキップ（一定日数経過または `--force` 指定時は再抽出）
+3. Gemini API (Structured Outputs / Pydantic) を用いてDBスキーマ準拠のイベント一覧を抽出
+4. レコード単位のバリデーション・`venues.json` 主要施設座標辞書・国土地理院APIでジオコーディング
+5. 複数サイト間の重複名寄せ（クロスソース統合）を行い、Supabase `events` テーブルへ Upsert
+6. 終了済みイベント (`end_date < JST当日`) を自動クリーンアップ
 
-環境変数 (GitHub Secrets または .env):
+環境変数 (GitHub Secrets / Variables または .env):
   GEMINI_API_KEY
   SUPABASE_URL
   SUPABASE_SERVICE_ROLE_KEY  (※Supabaseの Secret key `sb_secret_...` を設定)
+  GEMINI_MODELS              (任意: カンマ区切りで候補モデルを上書き)
+  CRAWL_CACHE_REFRESH_DAYS   (任意: 差分キャッシュの強制再取得間隔・デフォルト3日)
 """
 
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -24,6 +30,8 @@ import time
 import unicodedata
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
+from difflib import SequenceMatcher
+from pathlib import Path
 from typing import Literal, Optional
 
 import requests
@@ -35,38 +43,89 @@ from pydantic import BaseModel, Field
 
 load_dotenv()
 
+BASE_DIR = Path(__file__).resolve().parent
+TARGETS_FILE = BASE_DIR / "crawl_targets.json"
+VENUES_FILE = BASE_DIR / "venues.json"
+CRAWL_STATE_FILE = BASE_DIR / ".crawl_state.json"
+
 JST = timezone(timedelta(hours=9))
+DEFAULT_CACHE_REFRESH_DAYS = 3
 
 
 def get_jst_today() -> date:
     """GitHub Actions (UTC) 上でも日本時間基準の当日日付を取得する。"""
     return datetime.now(JST).date()
 
+
+def get_cache_refresh_days() -> int:
+    raw = os.environ.get("CRAWL_CACHE_REFRESH_DAYS", "").strip()
+    if raw.isdigit() and int(raw) >= 1:
+        return int(raw)
+    return DEFAULT_CACHE_REFRESH_DAYS
+
+
 # ---------------------------------------------------------
-# 1. 巡回対象サイト設定（静的HTMLで確実に取得できるページ）
+# 1. 巡回対象サイト設定 (`crawl_targets.json` 読み込み)
 # ---------------------------------------------------------
-CRAWL_TARGETS = [
+FALLBACK_CRAWL_TARGETS = [
     {
         "source_name": "流山おおたかの森S・C・イベント一覧",
         "url": "https://www.otakanomori-sc.com/event/",
         "default_area": "千葉県流山市おおたかの森南1-5-1",
+        "area_group": "流山・野田",
+        "priority": 1,
+        "enabled": True,
     },
     {
         "source_name": "号外NET 流山市・野田市（イベント）",
         "url": "https://nagareyama-noda.goguynet.jp/category/cat_event/",
         "default_area": "千葉県流山市",
+        "area_group": "流山・野田",
+        "priority": 2,
+        "enabled": True,
     },
     {
         "source_name": "柏市観光協会・イベント一覧",
         "url": "https://www.kankou-kashiwa.jp/event/",
         "default_area": "千葉県柏市",
+        "area_group": "柏・我孫子",
+        "priority": 1,
+        "enabled": True,
     },
     {
         "source_name": "松戸市・公式イベントカレンダー",
         "url": "https://www.city.matsudo.chiba.jp/event/calendar/calendar.html",
         "default_area": "千葉県松戸市",
+        "area_group": "松戸",
+        "priority": 1,
+        "enabled": True,
     },
 ]
+
+
+def load_crawl_targets(target_filter: Optional[str] = None) -> list[dict]:
+    """`crawl_targets.json` から有効な巡回対象一覧を読み込む。"""
+    targets = FALLBACK_CRAWL_TARGETS
+    if TARGETS_FILE.exists():
+        try:
+            with TARGETS_FILE.open("r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, list) and loaded:
+                targets = loaded
+        except Exception as e:
+            print(f"[WARN] {TARGETS_FILE.name} の読み込みに失敗したためフォールバックを使用します: {e}", flush=True)
+
+    active = [t for t in targets if t.get("enabled", True)]
+    if target_filter:
+        q = target_filter.strip().lower()
+        active = [
+            t for t in active
+            if q in str(t.get("source_name", "")).lower()
+            or q in str(t.get("area_group", "")).lower()
+            or q in str(t.get("default_area", "")).lower()
+        ]
+    return active
+
 
 # ---------------------------------------------------------
 # 2. LLM出力用スキーマ定義（フロントエンドのフィルターと完全一致）
@@ -108,7 +167,57 @@ class ExtractedEventList(BaseModel):
 
 
 # ---------------------------------------------------------
-# 3. Webページ取得＆HTMLテキストクリーニング（個別詳細URL保持）
+# 3. 差分クロール状態管理 (`.crawl_state.json`)
+# ---------------------------------------------------------
+def load_crawl_state(state_path: Path = CRAWL_STATE_FILE) -> dict[str, dict]:
+    if not state_path.exists():
+        return {}
+    try:
+        with state_path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+    except Exception as e:
+        print(f"[WARN] 差分キャッシュ読み込み失敗のため新規作成します: {e}", flush=True)
+    return {}
+
+
+def save_crawl_state(state: dict[str, dict], state_path: Path = CRAWL_STATE_FILE) -> None:
+    try:
+        with state_path.open("w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"[WARN] 差分キャッシュ保存失敗: {e}", flush=True)
+
+
+def compute_content_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def should_skip_by_cache(
+    url: str,
+    content_hash: str,
+    today: date,
+    crawl_state: dict[str, dict],
+    force: bool = False,
+    refresh_days: int = DEFAULT_CACHE_REFRESH_DAYS,
+) -> bool:
+    """本文ハッシュが前回と同一かつ refresh_days 以内なら Gemini 呼び出しをスキップする。"""
+    if force:
+        return False
+    entry = crawl_state.get(url)
+    if not isinstance(entry, dict):
+        return False
+    if entry.get("content_hash") != content_hash:
+        return False
+    last_date = parse_iso_date(entry.get("last_crawled_date"))
+    if last_date is None:
+        return False
+    return (today - last_date).days < refresh_days
+
+
+# ---------------------------------------------------------
+# 4. Webページ取得＆HTMLテキストクリーニング（個別詳細URL保持）
 # ---------------------------------------------------------
 def _annotate_links_in_soup(soup: BeautifulSoup, base_url: str) -> None:
     """<a>タグを [リンクテキスト](絶対URL) 形式へ変換し、LLMが詳細URLを抽出できるようにする。"""
@@ -162,7 +271,7 @@ def fetch_and_clean_html(url: str, max_chars: int = 12000) -> str:
 
 
 # ---------------------------------------------------------
-# 4. Gemini API による構造化イベント抽出（混雑時の自動リトライ＆モデル切替付き）
+# 5. Gemini API による構造化イベント抽出（混雑時の自動リトライ＆モデル切替付き）
 # ---------------------------------------------------------
 DEFAULT_CANDIDATE_MODELS = [
     "gemini-3.8-flash",
@@ -235,7 +344,7 @@ def extract_events_with_gemini(
 
                 parsed = ExtractedEventList.model_validate_json(response.text)
                 print(f"  -> 使用モデル: {model_name}", flush=True)
-                time.sleep(1.5)
+                time.sleep(2.0)
                 return parsed.events[:15]
             except Exception as e:
                 last_error = e
@@ -251,7 +360,7 @@ def extract_events_with_gemini(
 
 
 # ---------------------------------------------------------
-# 5. 主要施設座標辞書・国土地理院API ジオコーディング＆ID生成
+# 6. 主要施設座標辞書 (`venues.json`)・国土地理院API ジオコーディング＆ID生成
 # ---------------------------------------------------------
 def normalize_key_text(text: str) -> str:
     """表記ゆれ（全角/半角・空白・中黒・括弧等）を吸収した比較・ID生成用キーへ正規化する。"""
@@ -261,50 +370,27 @@ def normalize_key_text(text: str) -> str:
     return re.sub(r"[\s・･\-ー―‐_./／()（）\[\]［］「」『』【】!！?？&＆:：,、。]+", "", nfkc)
 
 
-# 国土地理院APIが施設名単体で解決しにくい対象エリア主要施設の座標辞書
-KNOWN_VENUE_COORDS: dict[str, tuple[float, float]] = {
-    # 流山市
-    "流山おおたかの森SC": (35.871600, 139.925500),
-    "おおたかの森SC": (35.871600, 139.925500),
-    "FLAPS": (35.871200, 139.924800),
-    "こかげテラス": (35.872100, 139.926100),
-    "森のまち広場": (35.871900, 139.925200),
-    "スターツおおたかの森ホール": (35.872600, 139.925000),
-    "南流山中央公園": (35.835900, 139.901200),
-    "南流山センター": (35.838000, 139.905000),
-    "流山市生涯学習センター": (35.859400, 139.914800),
-    "流山エルズ": (35.859400, 139.914800),
-    "キッコーマンアリーナ": (35.862300, 139.914700),
-    "流山市民総合体育館": (35.862300, 139.914700),
-    "流山市文化会館": (35.856200, 139.902200),
-    "杜のアトリエ黎明": (35.853200, 139.903800),
-    "一茶双樹記念館": (35.855100, 139.901800),
-    # 柏市
-    "柏の葉T-SITE": (35.894600, 139.951900),
-    "ららぽーと柏の葉": (35.893300, 139.952200),
-    "柏の葉公園": (35.895500, 139.941000),
-    "セブンパークアリオ柏": (35.839800, 140.008500),
-    "柏高島屋ステーションモール": (35.862100, 139.970200),
-    "モラージュ柏": (35.886100, 139.973500),
-    "柏市民文化会館": (35.874800, 139.974200),
-    "パレット柏": (35.861500, 139.972200),
-    "アミュゼ柏": (35.863200, 139.976000),
-    "道の駅しょうなん": (35.856100, 140.025200),
-    # 松戸市
-    "テラスモール松戸": (35.819500, 139.932800),
-    "21世紀の森と広場": (35.816800, 139.946100),
-    "森のホール21": (35.812600, 139.948200),
-    "松戸南部市場": (35.788900, 139.914500),
-    "キテミテマツド": (35.783400, 139.898100),
-    "プラーレ松戸": (35.784800, 139.902400),
-    "戸定が丘歴史公園": (35.778200, 139.899800),
-    "戸定邸": (35.778200, 139.899800),
-    "松戸市民劇場": (35.785900, 139.897500),
-    # 三郷市周辺
-    "ららぽーと新三郷": (35.859400, 139.865800),
-    "におどりプラザ": (35.812400, 139.879800),
-    "三郷市文化会館": (35.839700, 139.872500),
-}
+def load_known_venues() -> dict[str, tuple[float, float]]:
+    """`venues.json` から主要施設座標辞書を読み込む。"""
+    if VENUES_FILE.exists():
+        try:
+            with VENUES_FILE.open("r", encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw, dict):
+                return {
+                    str(k): (round(float(v[0]), 6), round(float(v[1]), 6))
+                    for k, v in raw.items()
+                    if isinstance(v, (list, tuple)) and len(v) == 2
+                }
+        except Exception as e:
+            print(f"[WARN] {VENUES_FILE.name} の読み込みに失敗しました: {e}", flush=True)
+    return {
+        "流山おおたかの森SC": (35.871600, 139.925500),
+        "南流山中央公園": (35.835900, 139.901200),
+    }
+
+
+KNOWN_VENUE_COORDS: dict[str, tuple[float, float]] = load_known_venues()
 
 _NORMALIZED_KNOWN_VENUES: list[tuple[str, str, tuple[float, float]]] = sorted(
     [(normalize_key_text(name), name, coords) for name, coords in KNOWN_VENUE_COORDS.items()],
@@ -478,7 +564,100 @@ def validate_and_normalize_event(
 
 
 # ---------------------------------------------------------
-# 6. Supabase Upsert / 過去イベントクリーンアップ & バッチメイン実行
+# 7. 複数サイト間の重複名寄せ（クロスソース統合）
+# ---------------------------------------------------------
+def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6371.0
+    d_lat = math.radians(lat2 - lat1)
+    d_lng = math.radians(lng2 - lng1)
+    a = (
+        math.sin(d_lat / 2) ** 2
+        + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(d_lng / 2) ** 2
+    )
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+
+
+def are_titles_similar(title_a: str, title_b: str) -> bool:
+    norm_a = normalize_key_text(title_a)
+    norm_b = normalize_key_text(title_b)
+    if not norm_a or not norm_b:
+        return False
+    if norm_a == norm_b:
+        return True
+    shorter, longer = (norm_a, norm_b) if len(norm_a) <= len(norm_b) else (norm_b, norm_a)
+    if len(shorter) >= 6 and shorter in longer:
+        return True
+    return SequenceMatcher(None, norm_a, norm_b).ratio() >= 0.72
+
+
+def _record_quality_key(rec: dict) -> tuple:
+    """優先度（1=公式が最優先）・時刻有無・概要充実度でレコード品質をスコア化する。"""
+    priority = int(rec.get("_priority", 9))
+    has_time = 1 if rec.get("start_time") else 0
+    summary_len = len(rec.get("summary") or "")
+    # priority は小さいほど高優先、has_time と summary_len は大きいほど高優先
+    return (-priority, has_time, summary_len)
+
+
+def _merge_duplicate_records(primary: dict, secondary: dict) -> dict:
+    merged = dict(primary)
+    if not merged.get("start_time") and secondary.get("start_time"):
+        merged["start_time"] = secondary["start_time"]
+    if not merged.get("end_time") and secondary.get("end_time"):
+        merged["end_time"] = secondary["end_time"]
+    if (
+        (not merged.get("weather_policy") or merged.get("weather_policy") == "詳細は公式サイトをご確認ください")
+        and secondary.get("weather_policy")
+        and secondary.get("weather_policy") != "詳細は公式サイトをご確認ください"
+    ):
+        merged["weather_policy"] = secondary["weather_policy"]
+    if len(secondary.get("summary") or "") > len(merged.get("summary") or "") and not merged.get("summary"):
+        merged["summary"] = secondary["summary"]
+
+    merged["tags"] = list(dict.fromkeys((merged.get("tags") or []) + (secondary.get("tags") or [])))
+    merged["categories"] = list(dict.fromkeys((merged.get("categories") or []) + (secondary.get("categories") or [])))[:2]
+    return merged
+
+
+def deduplicate_records(records: list[dict]) -> list[dict]:
+    """完全ID一致および『同日＋350m以内＋タイトル類似』のクロスソース重複を統合する。"""
+    # 1. 品質順（公式ソース優先）に並べてから処理
+    ordered = sorted(records, key=_record_quality_key, reverse=True)
+    kept: list[dict] = []
+    seen_ids: dict[str, int] = {}
+
+    for rec in ordered:
+        rec_id = rec["id"]
+        if rec_id in seen_ids:
+            idx = seen_ids[rec_id]
+            kept[idx] = _merge_duplicate_records(kept[idx], rec)
+            continue
+
+        matched_idx: Optional[int] = None
+        for idx, existing in enumerate(kept):
+            if existing["start_date"] != rec["start_date"]:
+                continue
+            dist_km = haversine_km(existing["lat"], existing["lng"], rec["lat"], rec["lng"])
+            if dist_km <= 0.35 and are_titles_similar(existing["title"], rec["title"]):
+                matched_idx = idx
+                break
+
+        if matched_idx is not None:
+            print(
+                f"  [MERGE] 重複統合: '{rec['title']}' -> '{kept[matched_idx]['title']}' (距離 {dist_km:.2f}km)",
+                flush=True,
+            )
+            kept[matched_idx] = _merge_duplicate_records(kept[matched_idx], rec)
+        else:
+            seen_ids[rec_id] = len(kept)
+            kept.append(dict(rec))
+
+    # 内部メタキー (_priority 等) を除去して DB カラムのみ返す
+    return [{k: v for k, v in r.items() if not k.startswith("_")} for r in kept]
+
+
+# ---------------------------------------------------------
+# 8. Supabase Upsert / 過去イベントクリーンアップ & バッチメイン実行
 # ---------------------------------------------------------
 def get_supabase_client():
     from supabase import Client, create_client
@@ -507,24 +686,39 @@ def cleanup_past_events(today: date) -> int:
     return len(res.data) if res.data else 0
 
 
-def run_pipeline(dry_run: bool = False):
+def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Optional[str] = None):
     if not os.environ.get("GEMINI_API_KEY"):
         raise RuntimeError("GitHub Secrets の GEMINI_API_KEY が未設定です。")
     if not dry_run and (not os.environ.get("SUPABASE_URL") or not os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
         raise RuntimeError("GitHub Secrets の SUPABASE_URL または SUPABASE_SERVICE_ROLE_KEY が未設定です。")
 
+    targets = load_crawl_targets(target_filter=target_filter)
+    if not targets:
+        print(f"対象サイトが0件のため終了します (target_filter={target_filter!r})。")
+        return
+
     today = get_jst_today()
-    print(f"=== ちかイベ 自動収集バッチ開始 (基準日[JST]: {today.isoformat()}, dry_run={dry_run}) ===")
+    refresh_days = get_cache_refresh_days()
+    crawl_state = load_crawl_state()
+
+    print(
+        f"=== ちかイベ 自動収集バッチ開始 (基準日[JST]: {today.isoformat()}, "
+        f"対象: {len(targets)}サイト, dry_run={dry_run}, force={force}, refresh_days={refresh_days}) ==="
+    )
 
     all_db_records: list[dict] = []
     error_count = 0
+    cache_skipped_count = 0
+    state_updated = False
 
-    for target in CRAWL_TARGETS:
+    for idx, target in enumerate(targets, start=1):
         source_name = target["source_name"]
         url = target["url"]
         default_area = target["default_area"]
+        area_group = target.get("area_group", "")
+        priority = int(target.get("priority", 2))
 
-        print(f"\n[1/3] ページ取得中: {source_name} ({url})")
+        print(f"\n[{idx}/{len(targets)}] ページ取得中: {source_name} ({area_group}) - {url}")
         try:
             cleaned_text = fetch_and_clean_html(url)
             print(f"  -> 本文抽出完了 ({len(cleaned_text)} 文字)")
@@ -533,7 +727,13 @@ def run_pipeline(dry_run: bool = False):
             error_count += 1
             continue
 
-        print(f"[2/3] Gemini API でイベント情報を構造化抽出中...")
+        content_hash = compute_content_hash(cleaned_text)
+        if should_skip_by_cache(url, content_hash, today, crawl_state, force=force, refresh_days=refresh_days):
+            cache_skipped_count += 1
+            print("  [CACHE HIT] 前回からページ内容に変化がないため Gemini 抽出をスキップします")
+            continue
+
+        print("  -> Gemini API でイベント情報を構造化抽出中...")
         try:
             extracted_list = extract_events_with_gemini(
                 page_text=cleaned_text,
@@ -547,7 +747,15 @@ def run_pipeline(dry_run: bool = False):
             error_count += 1
             continue
 
-        print(f"[3/3] バリデーション＆国土地理院APIでジオコーディング中...")
+        # 抽出成功時のみ差分キャッシュを更新
+        crawl_state[url] = {
+            "source_name": source_name,
+            "content_hash": content_hash,
+            "last_crawled_date": today.isoformat(),
+        }
+        state_updated = True
+
+        print("  -> バリデーション＆ジオコーディング中...")
         for ev in extracted_list:
             normalized = validate_and_normalize_event(ev, url, default_area, today)
             if not normalized:
@@ -571,6 +779,7 @@ def run_pipeline(dry_run: bool = False):
                 "lat": lat,
                 "lng": lng,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
+                "_priority": priority,
             }
             all_db_records.append(record)
             date_label = (
@@ -578,17 +787,20 @@ def run_pipeline(dry_run: bool = False):
                 if normalized["end_date"] != normalized["start_date"]
                 else normalized["start_date"]
             )
-            print(f"  [OK] {date_label} | {normalized['title']} -> ({lat}, {lng}) | {normalized['source_url']}")
+            print(f"  [OK] {date_label} | {normalized['title']} -> ({lat}, {lng})")
 
-    deduped_records = list({r["id"]: r for r in all_db_records}.values())
-    print(f"\n=== 抽出・ジオコーディング完了: 合計 {len(deduped_records)} 件 ===")
+    deduped_records = deduplicate_records(all_db_records)
+    print(
+        f"\n=== 収集完了: 抽出 {len(all_db_records)} 件 -> 重複統合後 {len(deduped_records)} 件 "
+        f"(キャッシュスキップ: {cache_skipped_count}サイト, エラー: {error_count}サイト) ==="
+    )
 
     if dry_run:
         if deduped_records:
             print("\n--- [DRY-RUN 出力プレビュー] ---")
             print(json.dumps(deduped_records, ensure_ascii=False, indent=2))
-        print(f"--- [DRY-RUN] DB書き込みおよび end_date < {today.isoformat()} の過去イベント削除をスキップしました ---")
-        if not deduped_records and error_count == len(CRAWL_TARGETS):
+        print(f"--- [DRY-RUN] DB書き込み・過去削除・キャッシュ保存をスキップしました ---")
+        if not deduped_records and error_count == len(targets):
             sys.exit(1)
         return
 
@@ -596,7 +808,11 @@ def run_pipeline(dry_run: bool = False):
         inserted_count = upsert_to_supabase(deduped_records)
         print(f"[SUCCESS] Supabase `events` テーブルへ {inserted_count} 件を Upsert しました！")
     else:
-        print("登録対象のイベントが0件のため Upsert をスキップします。")
+        print("新規・更新対象のイベントが0件のため Upsert をスキップします。")
+
+    if state_updated:
+        save_crawl_state(crawl_state)
+        print(f"[CACHE] 差分キャッシュを更新しました ({CRAWL_STATE_FILE.name})")
 
     try:
         deleted_count = cleanup_past_events(today)
@@ -604,7 +820,7 @@ def run_pipeline(dry_run: bool = False):
     except Exception as e:
         print(f"[WARN] 過去イベント削除に失敗しました: {e}")
 
-    if not deduped_records and error_count == len(CRAWL_TARGETS):
+    if not deduped_records and error_count == len(targets):
         sys.exit(1)
 
 
@@ -615,5 +831,16 @@ if __name__ == "__main__":
         action="store_true",
         help="Supabaseへの書き込みを行わず、抽出とジオコーディングの結果のみ表示する",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="差分クロールキャッシュを無視して全対象サイトを再抽出する",
+    )
+    parser.add_argument(
+        "--target",
+        type=str,
+        default=None,
+        help="指定文字列を含むサイト名・エリアグループのみを実行対象にする（検証用）",
+    )
     args = parser.parse_args()
-    run_pipeline(dry_run=args.dry_run)
+    run_pipeline(dry_run=args.dry_run, force=args.force, target_filter=args.target)

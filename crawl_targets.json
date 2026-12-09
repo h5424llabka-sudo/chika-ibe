@@ -1,0 +1,242 @@
+[
+  {
+    "source_name": "流山おおたかの森S・C・イベント一覧",
+    "url": "https://www.otakanomori-sc.com/event/",
+    "default_area": "千葉県流山市おおたかの森南1-5-1",
+    "area_group": "流山・野田",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "流山市観光協会・イベント＆お知らせ",
+    "url": "https://www.nagareyamakankou.com/",
+    "default_area": "千葉県流山市",
+    "area_group": "流山・野田",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 流山市・野田市（イベント）",
+    "url": "https://nagareyama-noda.goguynet.jp/category/cat_event/",
+    "default_area": "千葉県流山市",
+    "area_group": "流山・野田",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "ららぽーと柏の葉・イベント",
+    "url": "https://mitsui-shopping-park.com/lalaport/kashiwa/event/",
+    "default_area": "千葉県柏市若柴175",
+    "area_group": "柏・我孫子",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "柏の葉T-SITE・イベント",
+    "url": "https://store.tsite.jp/kashiwanoha/event/",
+    "default_area": "千葉県柏市若柴227-1",
+    "area_group": "柏・我孫子",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "モラージュ柏・イベント",
+    "url": "https://www.mallage.com/kashiwa/event.php",
+    "default_area": "千葉県柏市大山台2-3",
+    "area_group": "柏・我孫子",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "道の駅しょうなん・イベント",
+    "url": "https://www.michinoeki-shonan.jp/event/",
+    "default_area": "千葉県柏市箕輪新田59-2",
+    "area_group": "柏・我孫子",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "柏市観光協会・イベント一覧",
+    "url": "https://www.kankou-kashiwa.jp/event/",
+    "default_area": "千葉県柏市",
+    "area_group": "柏・我孫子",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 柏市（イベント）",
+    "url": "https://kashiwa.goguynet.jp/category/cat_event/",
+    "default_area": "千葉県柏市",
+    "area_group": "柏・我孫子",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "我孫子市・公式イベント一覧",
+    "url": "https://www.city.abiko.chiba.jp/event/index.html",
+    "default_area": "千葉県我孫子市",
+    "area_group": "柏・我孫子",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 我孫子市（イベント）",
+    "url": "https://abiko.goguynet.jp/category/cat_event/",
+    "default_area": "千葉県我孫子市",
+    "area_group": "柏・我孫子",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "松戸市・公式イベントカレンダー",
+    "url": "https://www.city.matsudo.chiba.jp/event/calendar/calendar.html",
+    "default_area": "千葉県松戸市",
+    "area_group": "松戸",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 松戸市（イベント）",
+    "url": "https://matsudo.goguynet.jp/category/cat_event/",
+    "default_area": "千葉県松戸市",
+    "area_group": "松戸",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "ららぽーと新三郷・イベント",
+    "url": "https://mitsui-shopping-park.com/lalaport/shinmisato/event/",
+    "default_area": "埼玉県三郷市新三郷ららシティ3-1-1",
+    "area_group": "三郷・吉川・越谷・草加",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "イオンタウン吉川美南・イベント",
+    "url": "https://www.aeontown.co.jp/yoshikawaminami/event/",
+    "default_area": "埼玉県吉川市美南3-23-1",
+    "area_group": "三郷・吉川・越谷・草加",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "イオンレイクタウンkaze・イベント",
+    "url": "https://laketownkaze-aeonmall.com/news/event",
+    "default_area": "埼玉県越谷市レイクタウン4-2-2",
+    "area_group": "三郷・吉川・越谷・草加",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "レイクタウンアウトレット・イベント",
+    "url": "https://laketown-outlet.jp/news/event",
+    "default_area": "埼玉県越谷市レイクタウン4-1-1",
+    "area_group": "三郷・吉川・越谷・草加",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "越谷市観光協会・イベント",
+    "url": "https://www.koshigaya-sightseeing.jp/event/",
+    "default_area": "埼玉県越谷市",
+    "area_group": "三郷・吉川・越谷・草加",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 越谷市（イベント）",
+    "url": "https://koshigaya.goguynet.jp/category/cat_event/",
+    "default_area": "埼玉県越谷市",
+    "area_group": "三郷・吉川・越谷・草加",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 草加市（イベント）",
+    "url": "https://soka.goguynet.jp/category/cat_event/",
+    "default_area": "埼玉県草加市",
+    "area_group": "三郷・吉川・越谷・草加",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "アリオ亀有・イベント",
+    "url": "https://kameari.ario.jp/event/",
+    "default_area": "東京都葛飾区亀有3-49-3",
+    "area_group": "葛飾・足立",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "葛飾区観光サイト・イベント",
+    "url": "https://www.katsushika-kanko.com/event/",
+    "default_area": "東京都葛飾区",
+    "area_group": "葛飾・足立",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 葛飾区（イベント）",
+    "url": "https://katsushika.goguynet.jp/category/cat_event/",
+    "default_area": "東京都葛飾区",
+    "area_group": "葛飾・足立",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "イオンタウン守谷・イベント",
+    "url": "https://www.aeontown.co.jp/moriya/event/",
+    "default_area": "茨城県守谷市百合ケ丘3-249-1",
+    "area_group": "守谷・つくば",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "ふなばしアンデルセン公園・イベント",
+    "url": "https://www.park-funabashi.or.jp/and/aevents/",
+    "default_area": "千葉県船橋市金堀町525",
+    "area_group": "市川・船橋",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "ららぽーとTOKYO-BAY・イベント",
+    "url": "https://mitsui-shopping-park.com/lalaport/tokyo-bay/event/",
+    "default_area": "千葉県船橋市浜町2-1-1",
+    "area_group": "市川・船橋",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 市川市（イベント）",
+    "url": "https://ichikawa.goguynet.jp/category/cat_event/",
+    "default_area": "千葉県市川市",
+    "area_group": "市川・船橋",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 船橋市（イベント）",
+    "url": "https://funabashi.goguynet.jp/category/cat_event/",
+    "default_area": "千葉県船橋市",
+    "area_group": "市川・船橋",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 足立区（イベント）",
+    "url": "https://adachi.goguynet.jp/category/cat_event/",
+    "default_area": "東京都足立区",
+    "area_group": "葛飾・足立",
+    "priority": 2,
+    "enabled": false
+  },
+  {
+    "source_name": "号外NET つくば市（イベント）",
+    "url": "https://tsukuba.goguynet.jp/category/cat_event/",
+    "default_area": "茨城県つくば市",
+    "area_group": "守谷・つくば",
+    "priority": 2,
+    "enabled": false
+  }
+]
