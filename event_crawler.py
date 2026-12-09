@@ -21,6 +21,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
@@ -91,8 +92,8 @@ class ExtractedEvent(BaseModel):
     title: str = Field(description="イベント名")
     start_date: str = Field(description="開催開始日 (YYYY-MM-DD形式)")
     end_date: str = Field(description="開催終了日 (YYYY-MM-DD形式、単日の場合はstart_dateと同じ)")
-    start_time: Optional[str] = Field(default="10:00", description="開始時刻 (HH:MM形式、不明時は10:00)")
-    end_time: Optional[str] = Field(default="16:00", description="終了時刻 (HH:MM形式、不明時は16:00)")
+    start_time: Optional[str] = Field(default=None, description="開始時刻 (HH:MM形式。本文に記載がない場合はnullとし、推測で埋めない)")
+    end_time: Optional[str] = Field(default=None, description="終了時刻 (HH:MM形式。本文に記載がない場合はnullとし、推測で埋めない)")
     venue_name: str = Field(description="開催会場名・施設名")
     address: str = Field(description="会場の住所（都道府県・市区町村から記載）")
     categories: list[CategoryType] = Field(description="該当するカテゴリ（1〜2個）")
@@ -163,11 +164,21 @@ def fetch_and_clean_html(url: str, max_chars: int = 12000) -> str:
 # ---------------------------------------------------------
 # 4. Gemini API による構造化イベント抽出（混雑時の自動リトライ＆モデル切替付き）
 # ---------------------------------------------------------
-CANDIDATE_MODELS = [
+DEFAULT_CANDIDATE_MODELS = [
     "gemini-3.8-flash",
     "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
 ]
+
+
+def get_candidate_models() -> list[str]:
+    """環境変数 GEMINI_MODELS（カンマ区切り）があれば優先し、未設定時はデフォルトを使用。"""
+    raw = os.environ.get("GEMINI_MODELS", "").strip()
+    if raw:
+        models = [m.strip() for m in raw.split(",") if m.strip()]
+        if models:
+            return models
+    return list(DEFAULT_CANDIDATE_MODELS)
 
 
 def extract_events_with_gemini(
@@ -194,6 +205,7 @@ def extract_events_with_gemini(
 - すでに開催終了している過去のイベントや、開店・閉店ニュースのみの非イベント記事、行政手続き系（健診・介護教室など）は除外してください。
 - 基準日以降に開催されるイベント、または基準日現在で開催中の期間イベント（例：11月〜2月のイルミネーションやマーケット等）を抽出してください。
 - `start_date` と `end_date` は必ず `YYYY-MM-DD` 形式で出力し、`end_date` は `start_date` 以降の日付にしてください。
+- 開催時刻（`start_time` / `end_time`）が本文に明記されていない場合は、推測で埋めず `null` を返してください。
 - 年（YYYY）の記載が省略されている日付（例：「12月12日(土)」）は、基準日を参考に最も適切な西暦年を補完してください（12月基準で1月〜2月開催なら翌年）。
 - 住所に都道府県・市区町村が書かれていない場合は、デフォルトエリア「{default_area}」を補完してください。
 - 本文中には `[リンクテキスト](絶対URL)` 形式でリンクが含まれています。各イベントの個別詳細ページURLがある場合は必ず `detail_url` にその絶対URLを設定してください（一覧ページURLや無関係なリンクは設定しないでください）。
@@ -204,8 +216,9 @@ def extract_events_with_gemini(
 {page_text}
 """
 
+    candidate_models = get_candidate_models()
     last_error = None
-    for model_name in CANDIDATE_MODELS:
+    for model_name in candidate_models:
         for attempt in range(3):
             try:
                 response = client.models.generate_content(
@@ -238,23 +251,106 @@ def extract_events_with_gemini(
 
 
 # ---------------------------------------------------------
-# 5. 国土地理院API ジオコーディング＆ID生成（キャッシュ付き高速版）
+# 5. 主要施設座標辞書・国土地理院API ジオコーディング＆ID生成
 # ---------------------------------------------------------
+def normalize_key_text(text: str) -> str:
+    """表記ゆれ（全角/半角・空白・中黒・括弧等）を吸収した比較・ID生成用キーへ正規化する。"""
+    if not text:
+        return ""
+    nfkc = unicodedata.normalize("NFKC", str(text)).lower()
+    return re.sub(r"[\s・･\-ー―‐_./／()（）\[\]［］「」『』【】!！?？&＆:：,、。]+", "", nfkc)
+
+
+# 国土地理院APIが施設名単体で解決しにくい対象エリア主要施設の座標辞書
+KNOWN_VENUE_COORDS: dict[str, tuple[float, float]] = {
+    # 流山市
+    "流山おおたかの森SC": (35.871600, 139.925500),
+    "おおたかの森SC": (35.871600, 139.925500),
+    "FLAPS": (35.871200, 139.924800),
+    "こかげテラス": (35.872100, 139.926100),
+    "森のまち広場": (35.871900, 139.925200),
+    "スターツおおたかの森ホール": (35.872600, 139.925000),
+    "南流山中央公園": (35.835900, 139.901200),
+    "南流山センター": (35.838000, 139.905000),
+    "流山市生涯学習センター": (35.859400, 139.914800),
+    "流山エルズ": (35.859400, 139.914800),
+    "キッコーマンアリーナ": (35.862300, 139.914700),
+    "流山市民総合体育館": (35.862300, 139.914700),
+    "流山市文化会館": (35.856200, 139.902200),
+    "杜のアトリエ黎明": (35.853200, 139.903800),
+    "一茶双樹記念館": (35.855100, 139.901800),
+    # 柏市
+    "柏の葉T-SITE": (35.894600, 139.951900),
+    "ららぽーと柏の葉": (35.893300, 139.952200),
+    "柏の葉公園": (35.895500, 139.941000),
+    "セブンパークアリオ柏": (35.839800, 140.008500),
+    "柏高島屋ステーションモール": (35.862100, 139.970200),
+    "モラージュ柏": (35.886100, 139.973500),
+    "柏市民文化会館": (35.874800, 139.974200),
+    "パレット柏": (35.861500, 139.972200),
+    "アミュゼ柏": (35.863200, 139.976000),
+    "道の駅しょうなん": (35.856100, 140.025200),
+    # 松戸市
+    "テラスモール松戸": (35.819500, 139.932800),
+    "21世紀の森と広場": (35.816800, 139.946100),
+    "森のホール21": (35.812600, 139.948200),
+    "松戸南部市場": (35.788900, 139.914500),
+    "キテミテマツド": (35.783400, 139.898100),
+    "プラーレ松戸": (35.784800, 139.902400),
+    "戸定が丘歴史公園": (35.778200, 139.899800),
+    "戸定邸": (35.778200, 139.899800),
+    "松戸市民劇場": (35.785900, 139.897500),
+    # 三郷市周辺
+    "ららぽーと新三郷": (35.859400, 139.865800),
+    "におどりプラザ": (35.812400, 139.879800),
+    "三郷市文化会館": (35.839700, 139.872500),
+}
+
+_NORMALIZED_KNOWN_VENUES: list[tuple[str, str, tuple[float, float]]] = sorted(
+    [(normalize_key_text(name), name, coords) for name, coords in KNOWN_VENUE_COORDS.items()],
+    key=lambda x: len(x[0]),
+    reverse=True,
+)
+
 _GEOCODE_CACHE: dict[str, tuple[float, float] | None] = {}
 
 
-def geocode_with_gsi(address: str, venue_name: str, default_area: str) -> tuple[float, float] | None:
-    queries = [
-        address,
-        f"{default_area} {venue_name}",
-        default_area,
-    ]
-    unique_queries = list(dict.fromkeys(q.strip() for q in queries if q and q.strip()))
+def lookup_known_venue_coords(venue_name: str, address: str = "") -> tuple[float, float] | None:
+    """主要施設ローカル辞書から正確な座標を高速検索する（長い施設名を優先一致）。"""
+    haystack = normalize_key_text(f"{venue_name} {address}")
+    if not haystack:
+        return None
+    for norm_name, _, coords in _NORMALIZED_KNOWN_VENUES:
+        if norm_name and norm_name in haystack:
+            return coords
+    return None
 
-    for q in unique_queries:
+
+def geocode_with_gsi(address: str, venue_name: str, default_area: str) -> tuple[float, float] | None:
+    # 1. 主要施設辞書に一致する場合はAPI通信なしで正確な座標を返す
+    known_coords = lookup_known_venue_coords(venue_name, address)
+    if known_coords is not None:
+        return known_coords
+
+    # 2. 国土地理院 住所検索APIへ優先順で問い合わせ
+    queries = [
+        ("address", address),
+        ("area_venue", f"{default_area} {venue_name}"),
+        ("default_area", default_area),
+    ]
+    seen_queries: set[str] = set()
+
+    for query_kind, raw_q in queries:
+        q = (raw_q or "").strip()
+        if not q or q in seen_queries:
+            continue
+        seen_queries.add(q)
+
         if q in _GEOCODE_CACHE:
             cached = _GEOCODE_CACHE[q]
             if cached is not None:
+                if query_kind == "default_area":
+                    print(f"    [WARN] 詳細位置を特定できずエリア代表点へフォールバック: {venue_name} -> {q}", flush=True)
                 return cached
             continue
 
@@ -268,6 +364,8 @@ def geocode_with_gsi(address: str, venue_name: str, default_area: str) -> tuple[
                 lng, lat = data[0]["geometry"]["coordinates"]
                 coords = (round(float(lat), 6), round(float(lng), 6))
                 _GEOCODE_CACHE[q] = coords
+                if query_kind == "default_area":
+                    print(f"    [WARN] 詳細位置を特定できずエリア代表点へフォールバック: {venue_name} -> {q}", flush=True)
                 return coords
             _GEOCODE_CACHE[q] = None
         except Exception as e:
@@ -279,7 +377,10 @@ def geocode_with_gsi(address: str, venue_name: str, default_area: str) -> tuple[
 
 
 def generate_event_id(start_date: str, title: str, venue_name: str) -> str:
-    raw_key = f"{start_date}_{title.strip()}_{venue_name.strip()}"
+    """表記ゆれを吸収した決定論的ハッシュIDを生成し、日次再クロール時の重複登録を防ぐ。"""
+    norm_title = normalize_key_text(title) or title.strip()
+    norm_venue = normalize_key_text(venue_name) or venue_name.strip()
+    raw_key = f"{start_date}_{norm_title}_{norm_venue}"
     digest = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()[:12]
     compact_date = start_date.replace("-", "")
     return f"evt_{compact_date}_{digest}"

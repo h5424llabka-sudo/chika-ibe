@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ちかイベ - 自宅から行けるローカルイベント検索</title>
+  <meta name="description" content="指定した日付に、自宅から無理なく行けるローカルイベントを距離順・条件別に素早く探せるWebアプリ" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ちかイベ" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
 
   <!-- Google Fonts: Inter & Noto Sans JP -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -76,7 +84,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight shrink-0">ちかイベ</h1>
-            <button id="openDbModalBtn" type="button" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition truncate bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100" title="Supabase接続設定を開く">
+            <button id="openDbModalBtn" type="button" class="hidden inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition truncate bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100" title="Supabase接続設定を開く">
               <span id="dbStatusDot" class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
               <span id="dbStatusLabel" class="truncate">デモデータ表示中（DB未接続）</span>
             </button>
@@ -213,7 +221,16 @@
         <span id="activeDateLabel" class="text-xs font-medium px-2 py-0.5 rounded-lg bg-brand-50 text-brand-700 ml-1">今日</span>
       </div>
 
-      <div class="flex items-center gap-2 self-start sm:self-auto">
+      <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <!-- お気に入りのみ表示トグル -->
+        <button type="button" id="favoritesOnlyBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 transition shadow-2xs" aria-pressed="false">
+          <svg class="w-3.5 h-3.5 text-rose-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
+          </svg>
+          <span>お気に入り</span>
+          <span id="favoritesCountBadge" class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">0</span>
+        </button>
+
         <!-- 並び替えセレクト -->
         <div class="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 shadow-2xs">
           <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -293,12 +310,15 @@
     <!-- ==================== マップ表示コンテナ ==================== -->
     <section id="mapViewContainer" class="hidden bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
       <div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 flex-wrap">
           <span class="inline-flex items-center gap-1 font-semibold text-emerald-700">
             <span class="w-3 h-3 rounded-full bg-emerald-500 inline-block border border-white shadow-2xs"></span> 自宅（起点）
           </span>
           <span class="inline-flex items-center gap-1 font-semibold text-brand-700">
             <span class="w-3 h-3 rounded-full bg-brand-600 inline-block border border-white shadow-2xs"></span> イベント会場
+          </span>
+          <span class="inline-flex items-center gap-1 font-semibold text-violet-700">
+            <span class="px-1.5 py-0.2 rounded-full bg-violet-600 text-white text-[10px] font-bold">2件</span> 同一会場まとめ
           </span>
         </div>
         <span>ピンをタップするとイベント概要と詳細ボタンが表示されます</span>
@@ -419,9 +439,17 @@
     <div class="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
         <span id="modalCategoryBadge" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-50 text-brand-700">カテゴリ</span>
-        <button id="closeDetailModalBtn" type="button" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button id="modalFavBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition" aria-pressed="false" title="お気に入りに保存">
+            <svg id="modalFavIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
+            </svg>
+            <span id="modalFavLabel">保存</span>
+          </button>
+          <button id="closeDetailModalBtn" type="button" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
 
       <div class="p-5 overflow-y-auto space-y-4">
@@ -494,8 +522,13 @@
   </div>
 
   <!-- ==================== フッター ==================== -->
-  <footer class="bg-white border-t border-slate-200 mt-10 py-5 text-center text-xs text-slate-500">
+  <footer class="bg-white border-t border-slate-200 mt-10 py-5 text-center text-xs text-slate-500 space-y-1.5">
     <p id="footerDataModeText">ちかイベ — デモデータモード（直線距離はHaversine公式で算出）</p>
+    <div>
+      <button id="footerOpenDbBtn" type="button" class="text-[11px] text-slate-400 hover:text-brand-600 underline underline-offset-2 transition">
+        DB接続設定
+      </button>
+    </div>
   </footer>
 
   <!-- ==================== アプリケーションロジック ==================== -->
@@ -802,6 +835,7 @@
     // ---------------------------------------------------------
     const STORAGE_KEY = 'chika_ibe_origin_v1';
     const SUPABASE_CONFIG_KEY = 'chika_ibe_supabase_config_v1';
+    const FAVORITES_STORAGE_KEY = 'chika_ibe_favorites_v1';
 
     let supabaseClient = null;
     let dbConfig = { url: '', anonKey: '' };
@@ -815,10 +849,22 @@
       maxDistance: 'all',
       category: 'all',
       selectedTags: [],
+      favorites: new Set(),
+      favoritesOnly: false,
+      activeDetailEventId: null,
       sortBy: 'distance_asc',
       viewMode: 'list',
+      fetchedEvents: [],
       currentEvents: []
     };
+
+    function isDebugUiMode() {
+      try {
+        return new URLSearchParams(window.location.search).get('debug') === '1';
+      } catch (e) {
+        return false;
+      }
+    }
 
     let mapInstance = null;
     let markersLayer = null;
@@ -880,18 +926,109 @@
       const dot = document.getElementById('dbStatusDot');
       const label = document.getElementById('dbStatusLabel');
       const footerText = document.getElementById('footerDataModeText');
+      const showInHeader = !isLiveDbMode() || isDebugUiMode();
 
       if (isLiveDbMode()) {
-        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition truncate bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100';
+        btn.className = `${showInHeader ? 'inline-flex' : 'hidden'} items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition truncate bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100`;
         dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 animate-pulse';
         label.textContent = 'Supabase Live DB';
-        footerText.textContent = 'ちかイベ — Supabase (PostgreSQL + PostGIS) リアルタイム距離検索モード';
+        footerText.textContent = 'ちかイベ — リアルタイム距離検索モード';
       } else {
         btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition truncate bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100';
         dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0';
         label.textContent = 'デモデータ表示中（DB未接続）';
         footerText.textContent = 'ちかイベ — デモデータモード（直線距離はHaversine公式で算出）';
       }
+    }
+
+    // ---------------------------------------------------------
+    // 3-b. お気に入り（ブックマーク）管理
+    // ---------------------------------------------------------
+    function loadFavoritesFromStorage() {
+      try {
+        const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            state.favorites = new Set(parsed.map(String));
+          }
+        }
+      } catch (e) {
+        console.warn('お気に入り読み込みエラー:', e);
+      }
+      updateFavoritesFilterUi();
+    }
+
+    function saveFavoritesToStorage() {
+      try {
+        localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(Array.from(state.favorites)));
+      } catch (e) {
+        console.warn('お気に入り保存エラー:', e);
+      }
+    }
+
+    function updateFavoritesFilterUi() {
+      const btn = document.getElementById('favoritesOnlyBtn');
+      const badge = document.getElementById('favoritesCountBadge');
+      if (!btn || !badge) return;
+
+      badge.textContent = state.favorites.size;
+      btn.setAttribute('aria-pressed', String(state.favoritesOnly));
+
+      const icon = btn.querySelector('svg');
+      if (state.favoritesOnly) {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border bg-rose-600 text-white border-rose-600 hover:bg-rose-700 transition shadow-2xs';
+        badge.className = 'px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-500 text-white';
+        if (icon) {
+          icon.setAttribute('fill', 'currentColor');
+          icon.classList.remove('text-rose-500');
+          icon.classList.add('text-white');
+        }
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 transition shadow-2xs';
+        badge.className = 'px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600';
+        if (icon) {
+          icon.setAttribute('fill', 'none');
+          icon.classList.remove('text-white');
+          icon.classList.add('text-rose-500');
+        }
+      }
+    }
+
+    function updateModalFavButton(eventId) {
+      const btn = document.getElementById('modalFavBtn');
+      const icon = document.getElementById('modalFavIcon');
+      const label = document.getElementById('modalFavLabel');
+      if (!btn || !icon || !label) return;
+
+      const isFav = Boolean(eventId && state.favorites.has(eventId));
+      btn.setAttribute('aria-pressed', String(isFav));
+      if (isFav) {
+        btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition';
+        icon.setAttribute('fill', 'currentColor');
+        label.textContent = '保存済み';
+      } else {
+        btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition';
+        icon.setAttribute('fill', 'none');
+        label.textContent = '保存';
+      }
+    }
+
+    function toggleFavorite(eventId) {
+      if (!eventId) return;
+      if (state.favorites.has(eventId)) {
+        state.favorites.delete(eventId);
+        showToast('お気に入りから解除しました');
+      } else {
+        state.favorites.add(eventId);
+        showToast('お気に入りに保存しました');
+      }
+      saveFavoritesToStorage();
+      updateFavoritesFilterUi();
+      if (state.activeDetailEventId === eventId) {
+        updateModalFavButton(eventId);
+      }
+      renderApp({ refetch: false });
     }
 
     function openDbModal() {
@@ -1057,7 +1194,7 @@
       });
     }
 
-    async function fetchAndSortEvents() {
+    async function fetchBaseEvents() {
       const errorBanner = document.getElementById('dbErrorBanner');
       let events = [];
 
@@ -1074,7 +1211,7 @@
               .select('*')
               .gte('end_date', todayStr)
               .order('start_date', { ascending: true })
-              .limit(100);
+              .limit(300);
 
             if (filterCats) query = query.overlaps('categories', filterCats);
             if (filterTags) query = query.contains('tags', filterTags);
@@ -1108,6 +1245,16 @@
       } else {
         errorBanner.classList.add('hidden');
         events = getDemoFilteredEvents();
+      }
+
+      return events;
+    }
+
+    function applyClientFilterAndSort(baseEvents) {
+      let events = Array.isArray(baseEvents) ? [...baseEvents] : [];
+
+      if (state.favoritesOnly) {
+        events = events.filter(evt => state.favorites.has(evt.id));
       }
 
       if (state.keyword.trim() !== '') {
@@ -1158,6 +1305,7 @@
             : 'bg-slate-100 text-slate-700 border-slate-200';
 
         const isPeriodEvent = Boolean(evt.endDate && evt.endDate !== evt.date);
+        const isFav = state.favorites.has(evt.id);
         const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
         const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
 
@@ -1176,9 +1324,16 @@
                   </span>
                   ${isPeriodEvent ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">期間開催</span>' : ''}
                 </div>
-                <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold border ${distBadgeClass} shrink-0">
-                  約 ${evt.distance.toFixed(1)} km
-                </span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold border ${distBadgeClass}">
+                    約 ${evt.distance.toFixed(1)} km
+                  </span>
+                  <button type="button" data-fav-id="${escapeHtml(evt.id)}" aria-label="お気に入り切替" aria-pressed="${isFav}" class="toggle-fav-btn p-1.5 rounded-lg border transition ${isFav ? 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100' : 'bg-white text-slate-400 border-slate-200 hover:text-rose-500 hover:border-rose-200 hover:bg-rose-50'}">
+                    <svg class="w-4 h-4" fill="${isFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
+                    </svg>
+                  </button>
+                </div>
               </div>
 
               <!-- タイトル -->
@@ -1248,33 +1403,86 @@
         .addTo(markersLayer);
       bounds.push([state.origin.lat, state.origin.lng]);
 
+      // 同一座標のイベントをグループ化してピン重なりを解消
+      const groupedByCoord = new Map();
       events.forEach((evt, idx) => {
-        const evtIcon = L.divIcon({
-          className: 'custom-evt-pin',
-          html: `<div style="background:#4f46e5;color:#fff;width:26px;height:26px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">${idx + 1}</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13]
-        });
+        if (!Number.isFinite(evt.lat) || !Number.isFinite(evt.lng)) return;
+        const coordKey = `${evt.lat.toFixed(5)},${evt.lng.toFixed(5)}`;
+        if (!groupedByCoord.has(coordKey)) {
+          groupedByCoord.set(coordKey, { lat: evt.lat, lng: evt.lng, items: [] });
+        }
+        groupedByCoord.get(coordKey).items.push({ evt, rank: idx + 1 });
+      });
 
-        const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
-        const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
+      groupedByCoord.forEach((group) => {
+        if (group.items.length === 1) {
+          const { evt, rank } = group.items[0];
+          const evtIcon = L.divIcon({
+            className: 'custom-evt-pin',
+            html: `<div style="background:#4f46e5;color:#fff;width:26px;height:26px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">${rank}</div>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          });
 
-        const popupHtml = `
-          <div style="min-width:190px;font-family:sans-serif;">
-            <div style="font-size:11px;color:#4f46e5;font-weight:bold;">約 ${evt.distance.toFixed(1)} km・${escapeHtml(evt.category)}</div>
-            <div style="font-size:13px;font-weight:bold;margin:3px 0;color:#0f172a;">${escapeHtml(evt.title)}</div>
-            <div style="font-size:11px;color:#475569;margin-bottom:2px;">${escapeHtml(dateRangeText)} ${escapeHtml(timeRangeText)}</div>
-            <div style="font-size:11px;color:#475569;margin-bottom:6px;">@ ${escapeHtml(evt.venue)}</div>
-            <button type="button" class="open-detail-btn" data-event-id="${escapeHtml(evt.id)}" style="background:#4f46e5;color:#fff;border:none;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:bold;cursor:pointer;width:100%;">
-              詳細を開く
-            </button>
-          </div>
-        `;
+          const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
+          const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
 
-        L.marker([evt.lat, evt.lng], { icon: evtIcon })
-          .bindPopup(popupHtml)
-          .addTo(markersLayer);
-        bounds.push([evt.lat, evt.lng]);
+          const popupHtml = `
+            <div style="min-width:190px;font-family:sans-serif;">
+              <div style="font-size:11px;color:#4f46e5;font-weight:bold;">約 ${evt.distance.toFixed(1)} km・${escapeHtml(evt.category)}</div>
+              <div style="font-size:13px;font-weight:bold;margin:3px 0;color:#0f172a;">${escapeHtml(evt.title)}</div>
+              <div style="font-size:11px;color:#475569;margin-bottom:2px;">${escapeHtml(dateRangeText)} ${escapeHtml(timeRangeText)}</div>
+              <div style="font-size:11px;color:#475569;margin-bottom:6px;">@ ${escapeHtml(evt.venue)}</div>
+              <button type="button" class="open-detail-btn" data-event-id="${escapeHtml(evt.id)}" style="background:#4f46e5;color:#fff;border:none;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:bold;cursor:pointer;width:100%;">
+                詳細を開く
+              </button>
+            </div>
+          `;
+
+          L.marker([group.lat, group.lng], { icon: evtIcon })
+            .bindPopup(popupHtml)
+            .addTo(markersLayer);
+        } else {
+          const firstEvt = group.items[0].evt;
+          const count = group.items.length;
+          const clusterIcon = L.divIcon({
+            className: 'custom-evt-cluster-pin',
+            html: `<div style="background:#7c3aed;color:#fff;min-width:36px;height:26px;padding:0 7px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;border:2px solid #fff;box-shadow:0 2px 8px rgba(124,58,237,0.45);white-space:nowrap;">${count}件</div>`,
+            iconSize: [38, 26],
+            iconAnchor: [19, 13]
+          });
+
+          const itemsHtml = group.items.map(({ evt, rank }) => {
+            const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
+            const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
+            return `
+              <div style="padding:7px 0;border-top:1px solid #e2e8f0;">
+                <div style="font-size:10px;color:#4f46e5;font-weight:bold;">#${rank}・${escapeHtml(evt.category)}</div>
+                <div style="font-size:12px;font-weight:bold;color:#0f172a;margin:2px 0;">${escapeHtml(evt.title)}</div>
+                <div style="font-size:10px;color:#475569;margin-bottom:5px;">${escapeHtml(dateRangeText)} ${escapeHtml(timeRangeText)}</div>
+                <button type="button" class="open-detail-btn" data-event-id="${escapeHtml(evt.id)}" style="background:#4f46e5;color:#fff;border:none;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;width:100%;">
+                  詳細を開く
+                </button>
+              </div>
+            `;
+          }).join('');
+
+          const popupHtml = `
+            <div style="min-width:220px;max-width:260px;font-family:sans-serif;">
+              <div style="font-size:11px;color:#7c3aed;font-weight:bold;">約 ${firstEvt.distance.toFixed(1)} km・同一会場 ${count}件</div>
+              <div style="font-size:12px;font-weight:bold;color:#0f172a;margin:2px 0 6px;">@ ${escapeHtml(firstEvt.venue)}</div>
+              <div style="max-height:220px;overflow-y:auto;padding-right:2px;">
+                ${itemsHtml}
+              </div>
+            </div>
+          `;
+
+          L.marker([group.lat, group.lng], { icon: clusterIcon })
+            .bindPopup(popupHtml, { maxWidth: 280 })
+            .addTo(markersLayer);
+        }
+
+        bounds.push([group.lat, group.lng]);
       });
 
       setTimeout(() => {
@@ -1311,8 +1519,23 @@
       }
     }
 
-    async function renderApp() {
-      const reqSeq = ++renderRequestSeq;
+    function renderFilteredView() {
+      const filteredEvents = applyClientFilterAndSort(state.fetchedEvents);
+      state.currentEvents = filteredEvents;
+      document.getElementById('resultCount').textContent = filteredEvents.length;
+
+      if (state.viewMode === 'list') {
+        document.getElementById('listViewContainer').classList.remove('hidden');
+        document.getElementById('mapViewContainer').classList.add('hidden');
+        renderEventCards(filteredEvents);
+      } else {
+        document.getElementById('listViewContainer').classList.add('hidden');
+        document.getElementById('mapViewContainer').classList.remove('hidden');
+        initOrUpdateMap(filteredEvents);
+      }
+    }
+
+    async function renderApp({ refetch = true } = {}) {
       document.getElementById('activeDateLabel').textContent = formatJapaneseDate(state.date);
 
       document.querySelectorAll('.date-preset-btn').forEach(btn => {
@@ -1330,9 +1553,16 @@
         state.maxDistance !== 'all' ||
         state.category !== 'all' ||
         state.selectedTags.length > 0 ||
+        state.favoritesOnly ||
         state.keyword.trim() !== '';
       document.getElementById('resetFiltersBtn').classList.toggle('hidden', !hasActiveFilter);
 
+      if (!refetch) {
+        renderFilteredView();
+        return;
+      }
+
+      const reqSeq = ++renderRequestSeq;
       const skeleton = document.getElementById('loadingSkeleton');
       const grid = document.getElementById('eventGrid');
       const emptyState = document.getElementById('emptyState');
@@ -1343,31 +1573,25 @@
         emptyState.classList.add('hidden');
       }
 
-      const filteredEvents = await fetchAndSortEvents();
+      const baseEvents = await fetchBaseEvents();
       if (reqSeq !== renderRequestSeq) return;
 
-      state.currentEvents = filteredEvents;
+      state.fetchedEvents = baseEvents;
       skeleton.classList.add('hidden');
-
-      document.getElementById('resultCount').textContent = filteredEvents.length;
-
-      if (state.viewMode === 'list') {
-        document.getElementById('listViewContainer').classList.remove('hidden');
-        document.getElementById('mapViewContainer').classList.add('hidden');
-        renderEventCards(filteredEvents);
-      } else {
-        document.getElementById('listViewContainer').classList.add('hidden');
-        document.getElementById('mapViewContainer').classList.remove('hidden');
-        initOrUpdateMap(filteredEvents);
-      }
+      renderFilteredView();
     }
 
     // ---------------------------------------------------------
     // 9. モーダル操作（詳細モーダル ＆ 起点設定モーダル ＆ 国土地理院API検索）
     // ---------------------------------------------------------
     function openEventDetail(eventId) {
-      const evt = state.currentEvents.find(item => item.id === eventId) || EVENTS_DATA.find(item => item.id === eventId);
+      const evt = state.currentEvents.find(item => item.id === eventId)
+        || state.fetchedEvents.find(item => item.id === eventId)
+        || EVENTS_DATA.find(item => item.id === eventId);
       if (!evt) return;
+
+      state.activeDetailEventId = evt.id;
+      updateModalFavButton(evt.id);
 
       const dist = typeof evt.distance === 'number'
         ? evt.distance
@@ -1410,6 +1634,7 @@
     }
 
     function closeDetailModal() {
+      state.activeDetailEventId = null;
       document.getElementById('detailModal').classList.add('hidden');
     }
 
@@ -1513,15 +1738,35 @@
     document.addEventListener('DOMContentLoaded', () => {
       loadSupabaseConfig();
       loadOriginFromStorage();
+      loadFavoritesFromStorage();
       initDateControls();
 
       // イベント委譲（XSS対策：インラインonclick廃止）
       document.getElementById('eventGrid').addEventListener('click', (e) => {
+        const favBtn = e.target.closest('.toggle-fav-btn');
+        if (favBtn && favBtn.dataset.favId) {
+          toggleFavorite(favBtn.dataset.favId);
+          return;
+        }
         const btn = e.target.closest('.open-detail-btn');
         if (btn && btn.dataset.eventId) {
           openEventDetail(btn.dataset.eventId);
         }
       });
+
+      document.getElementById('favoritesOnlyBtn').addEventListener('click', () => {
+        state.favoritesOnly = !state.favoritesOnly;
+        updateFavoritesFilterUi();
+        renderApp({ refetch: false });
+      });
+
+      document.getElementById('modalFavBtn').addEventListener('click', () => {
+        if (state.activeDetailEventId) {
+          toggleFavorite(state.activeDetailEventId);
+        }
+      });
+
+      document.getElementById('footerOpenDbBtn').addEventListener('click', openDbModal);
 
       document.getElementById('mapContainer').addEventListener('click', (e) => {
         const btn = e.target.closest('.open-detail-btn');
@@ -1611,10 +1856,14 @@
         });
       });
 
-      // キーワード検索
+      // キーワード検索（クライアント側フィルタのみ・デバウンス付きで再通信しない）
+      let keywordDebounceTimer = null;
       document.getElementById('keywordInput').addEventListener('input', (e) => {
         state.keyword = e.target.value;
-        renderApp();
+        clearTimeout(keywordDebounceTimer);
+        keywordDebounceTimer = setTimeout(() => {
+          renderApp({ refetch: false });
+        }, 80);
       });
 
       // 距離範囲ボタン
@@ -1661,6 +1910,8 @@
         state.maxDistance = 'all';
         state.category = 'all';
         state.selectedTags = [];
+        state.favoritesOnly = false;
+        updateFavoritesFilterUi();
 
         document.getElementById('keywordInput').value = '';
         document.getElementById('categorySelect').value = 'all';
@@ -1681,13 +1932,13 @@
       document.getElementById('resetFiltersBtn').addEventListener('click', resetAllFilters);
       document.getElementById('emptyResetBtn').addEventListener('click', resetAllFilters);
 
-      // 並び替え変更
+      // 並び替え変更（取得済みデータをクライアント側で即時並び替え）
       document.getElementById('sortSelect').addEventListener('change', (e) => {
         state.sortBy = e.target.value;
-        renderApp();
+        renderApp({ refetch: false });
       });
 
-      // リスト / 地図 切替
+      // リスト / 地図 切替（再通信なしで即時切替）
       const viewListBtn = document.getElementById('viewListBtn');
       const viewMapBtn = document.getElementById('viewMapBtn');
 
@@ -1695,14 +1946,14 @@
         state.viewMode = 'list';
         viewListBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition';
         viewMapBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
-        renderApp();
+        renderApp({ refetch: false });
       });
 
       viewMapBtn.addEventListener('click', () => {
         state.viewMode = 'map';
         viewMapBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition';
         viewListBtn.className = 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
-        renderApp();
+        renderApp({ refetch: false });
       });
 
       // 起点設定モーダル開閉
@@ -1763,6 +2014,20 @@
 
       // 初回描画
       renderApp();
+
+      // PWA Service Worker 登録（HTTPSまたはlocalhost環境のみ）
+      if (
+        'serviceWorker' in navigator &&
+        (window.location.protocol === 'https:' ||
+          window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1')
+      ) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch((err) => {
+            console.warn('Service Worker 登録スキップ:', err);
+          });
+        });
+      }
     });
   </script>
 </body>

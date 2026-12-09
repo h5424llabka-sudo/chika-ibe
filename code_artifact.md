@@ -35,20 +35,29 @@
 ```text
 chika-ibe/
 ├── index.html                           # フロントエンド本体（単一HTMLファイル）
+├── manifest.json                        # PWA Web App Manifest
+├── sw.js                                # PWA Service Worker（App Shell Network-First）
+├── icons/
+│   ├── icon.svg                         # アプリアイコン（SVG）
+│   ├── icon-192.png                     # PWAアイコン（192x192）
+│   └── icon-512.png                     # PWAアイコン（512x512）
 ├── event_crawler.py                     # イベント自動収集・LLM構造化・Supabase登録バッチ
 ├── requirements.txt                     # Python依存パッケージ一覧
+├── supabase/
+│   └── schema.sql                       # Supabase テーブル・RLS・PostGIS RPC 定義SQL
 ├── .github/
 │   └── workflows/
-│       └── crawl_events.yml             # GitHub Actions 定期実行ワークフロー（JSON互換1行形式）
-└── SPEC.md                              # 本仕様書（任意で配置）
+│       └── crawl_events.yml             # GitHub Actions 定期実行ワークフロー（pipキャッシュ・concurrency対応）
+└── code_artifact.md                     # 本仕様書
 ```
 
 ### 環境変数・シークレット設定
 
-* **GitHub Repository Secrets（Actions用）**
-  * `GEMINI_API_KEY`: Google AI Studio で発行したAPIキー
-  * `SUPABASE_URL`: Supabase Project URL（`https://dltmgnmdzyrmvdrntjjt.supabase.co` ※末尾に `/rest/v1` が混入しても `event_crawler.py` 側で自動除去）
-  * `SUPABASE_SERVICE_ROLE_KEY`: Supabase の **Secret key (`sb_secret_...`)**
+* **GitHub Repository Secrets / Variables（Actions用）**
+  * `GEMINI_API_KEY` (Secret): Google AI Studio で発行したAPIキー
+  * `SUPABASE_URL` (Secret): Supabase Project URL（`https://dltmgnmdzyrmvdrntjjt.supabase.co` ※末尾に `/rest/v1` が混入しても `event_crawler.py` 側で自動除去）
+  * `SUPABASE_SERVICE_ROLE_KEY` (Secret): Supabase の **Secret key (`sb_secret_...`)**
+  * `GEMINI_MODELS` (Variable・任意): カンマ区切りで候補モデル順を上書き可能（未設定時はデフォルト順を使用）
 * **フロントエンド接続設定（`index.html` 内）**
   * `DEFAULT_SUPABASE_URL`: Project URL を記述
   * `DEFAULT_SUPABASE_ANON_KEY`: Supabase の **Publishable key (`sb_publishable_...`)** を記述（`sb_secret_...` は絶対に記述しない）
@@ -123,17 +132,20 @@ create index if not exists events_date_idx on public.events (start_date, end_dat
 2. **検索・絞り込み機能:**
    * 開催日指定（初期値は当日に動的設定。日付ピッカー、および「今日」「明日」「今週土曜/来週土曜」「今週日曜/来週日曜」「すべての日程」の自動計算ワンタップボタン）
    * 期間開催イベント対応（カード・詳細モーダル・地図ポップアップで `YYYY/MM/DD(曜) 〜 YYYY/MM/DD(曜)` 期間表記および「期間開催」バッジを表示）
-   * 過去イベント除外（「すべての日程」検索時に `end_date >= 当日` でフィルタリング）
-   * キーワード検索（クライアント側フィルタリング）
+   * 過去イベント除外（「すべての日程」検索時に `end_date >= 当日` でフィルタリング、取得上限300件）
+   * キーワード検索（クライアント側フィルタリング・80msデバウンス付き・Supabase再通信なし）
    * 距離範囲フィルター（指定なし / 3km以内 / 10km以内 / 25km以内）
    * カテゴリ選択（下記マスタ準拠）
    * こだわり条件タグ（複数選択AND検索）
 3. **並び替え:**
-   * 自宅から近い順（デフォルト） / 開始時間が早い順 / 終了時間が近い順
-4. **表示切替 ＆ 詳細モーダル ＆ セキュリティ対策:**
-   * リスト表示（カード形式・直線距離と自転車/車移動時間目安を表示）
-   * マップ表示（Leaflet.js 上に自宅ピンと連番イベントピンを描画）
-   * 詳細モーダル（Googleマップ経路案内リンク、公式サイトリンク、雨天対応・概要表示）
+   * 自宅から近い順（デフォルト） / 開始時間が早い順 / 終了時間が近い順（取得済みデータをクライアント側で即時再計算）
+4. **表示切替 ＆ 詳細モーダル ＆ お気に入り ＆ PWA ＆ セキュリティ対策:**
+   * リスト表示（カード形式・直線距離と自転車/車移動時間目安を表示、表示切替時は再通信なし）
+   * マップ表示（Leaflet.js 上に自宅ピン・連番イベントピンを描画、同一座標の複数イベントは「N件」まとめピン＋スクロール可能ポップアップへ自動集約）
+   * 詳細モーダル（Googleマップ経路案内リンク、公式サイトリンク、雨天対応・概要表示、お気に入り保存ボタン）
+   * お気に入り（ブックマーク）機能（`localStorage` キー `chika_ibe_favorites_v1` へ保存、カード／詳細モーダルで切替、検索結果バーの「お気に入り」トグルで絞り込み）
+   * PWA対応（`manifest.json`・`sw.js`・`icons/` によるホーム画面インストールおよびオフラインシェル対応）
+   * 公開画面ヘッダーのDB接続バッジ整理（通常Live DB接続時は非表示、`?debug=1` またはデモモード時のみヘッダー表示、フッターに「DB接続設定」導線を配置）
    * XSS対策（HTMLエスケープ・イベント委譲・`http(s)://` URL検証）および Supabase URL の末尾 `/rest/v1` 自動正規化
 
 ### 5-2. カテゴリ・タグ定義（フロント・クローラー共通マスタ）
@@ -168,11 +180,11 @@ create index if not exists events_date_idx on public.events (start_date, end_dat
      3. `gemini-3.5-flash-lite`
    * 1サイトあたり最大15件を抽出。
 3. **レコード単位バリデーション ＆ ジオコーディング (`validate_and_normalize_event` / `geocode_with_gsi`):**
-   * 日付形式（`YYYY-MM-DD`）・期間整合性（`end_date >= start_date`）・過去イベント除外（`end_date >= JST当日`）・時刻形式（`HH:MM`）・URLスキーム（`http/https`）を1件ずつ検証し、不正レコードのみ安全にスキップ・補正。
-   * 住所 → `デフォルトエリア + 会場名` → `デフォルトエリア` の優先順で国土地理院APIへ問い合わせ。
+   * 日付形式（`YYYY-MM-DD`）・期間整合性（`end_date >= start_date`）・過去イベント除外（`end_date >= JST当日`）・時刻形式（`HH:MM`、不明時は推測せず `null`）・URLスキーム（`http/https`）を1件ずつ検証し、不正レコードのみ安全にスキップ・補正。
+   * まず対象エリア主要施設のローカル座標辞書（`KNOWN_VENUE_COORDS`）を照合し、未登録会場のみ 住所 → `デフォルトエリア + 会場名` → `デフォルトエリア` の優先順で国土地理院APIへ問い合わせ（エリア代表点へのフォールバック時は `[WARN]` ログを出力）。
    * 同一バッチ内で `_GEOCODE_CACHE` により重複リクエストを削減。
 4. **重複排除・Upsert・過去データ自動削除 (`upsert_to_supabase` / `cleanup_past_events`):**
-   * `evt_{YYYYMMDD}_{sha256(start_date + title + venue_name)[:12]}` で決定論的IDを生成し、`on_conflict="id"` で Supabase へ Upsert。
+   * `title` / `venue_name` を NFKC 正規化＋記号/空白除去（`normalize_key_text`）した上で `evt_{YYYYMMDD}_{sha256[:12]}` の決定論的IDを生成し、表記ゆれによる重複登録を防止しつつ `on_conflict="id"` で Supabase へ Upsert。
    * 実行時に `end_date < JST当日` となった終了済みイベントを Supabase から自動削除。
    * `--dry-run` オプション指定時はDB書き込み・削除をスキップしJSON出力のみ実行。
 
@@ -199,8 +211,6 @@ create index if not exists events_date_idx on public.events (start_date, end_dat
 ### 優先度：中（データ拡充・UX強化）
 5. **JS動的描画サイト（流山市公式カレンダー等）への対応:**
    * 必要に応じて Playwright（Headless Chromium）を導入するか、流山市が公開している「イベント一覧オープンデータ（CSV）」の自動取得パーサーを追加する。
-6. **PWA化 ＆ お気に入り機能 (`index.html`):**
-   * `manifest.json`・アイコン追加によるスマホホーム画面インストール体験の向上。
-   * `localStorage` を使った「気になるイベントのお気に入り（ブックマーク）保存」と「お気に入りのみ表示」フィルターの追加。
+6. **PWA化 ＆ お気に入り機能 (`index.html` / `manifest.json` / `sw.js`):** ✅ 完了（Web App Manifest・SVG/PNGアイコン・Service Worker・`localStorage` お気に入り保存＆絞り込みトグル実装済み）
 7. **フロントエンドのビルド構成への移行（任意）:**
    * 機能が複雑化してきた場合、単一 `index.html` から Vite + React + TypeScript 構成へ分割・移行する。
