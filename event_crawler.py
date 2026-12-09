@@ -748,6 +748,113 @@ def cleanup_past_events(today: date) -> int:
     return len(res.data) if res.data else 0
 
 
+def _db_row_quality_key(row: dict) -> tuple:
+    """DB上の既存重複レコードから残すべき最良レコードを選ぶスコア。"""
+    source_url = (row.get("source_url") or "").lower()
+    is_official = 0 if "goguynet.jp" in source_url else 1
+    parsed_path = urllib.parse.urlparse(source_url).path.rstrip("/")
+    is_detail_url = 1 if (parsed_path and not parsed_path.endswith(("/event", "/events", "/cat_event", "/news/event"))) else 0
+
+    known_coords = lookup_known_venue_coords(row.get("venue_name") or "", row.get("address") or "")
+    matches_known = 0
+    if known_coords is not None and row.get("lat") is not None and row.get("lng") is not None:
+        if haversine_km(float(row["lat"]), float(row["lng"]), known_coords[0], known_coords[1]) <= 0.2:
+            matches_known = 1
+
+    has_time = 1 if row.get("start_time") else 0
+    updated_at = str(row.get("updated_at") or "")
+    summary_len = len(row.get("summary") or "")
+    return (is_official, matches_known, is_detail_url, has_time, updated_at, summary_len)
+
+
+def plan_db_dedup_and_coord_heal(rows: list[dict]) -> tuple[list[dict], list[str]]:
+    """
+    DB既存レコードに対して:
+    1) venues.json 辞書と 0.5km 以上ズレている座標（市役所フォールバック等）を自動補正
+    2) 同日＋正規化タイトル完全一致 または 同日＋350m以内＋タイトル類似 の重複を統合・削除計画化
+    戻り値: (更新すべきレコード一覧, 削除すべき重複ID一覧)
+    """
+    if not rows:
+        return [], []
+
+    healed_rows: list[dict] = []
+    healed_ids: set[str] = set()
+    for r in rows:
+        rec = dict(r)
+        rec.pop("location", None)  # generated column は Upsert 対象外
+        known = lookup_known_venue_coords(rec.get("venue_name") or "", rec.get("address") or "")
+        if known is not None and rec.get("lat") is not None and rec.get("lng") is not None:
+            drift = haversine_km(float(rec["lat"]), float(rec["lng"]), known[0], known[1])
+            if drift >= 0.5:
+                rec["lat"] = known[0]
+                rec["lng"] = known[1]
+                healed_ids.add(rec["id"])
+        healed_rows.append(rec)
+
+    ordered = sorted(healed_rows, key=_db_row_quality_key, reverse=True)
+    survivors: list[dict] = []
+    ids_to_delete: list[str] = []
+    modified_ids: set[str] = set(healed_ids)
+
+    for rec in ordered:
+        rec_norm_title = normalize_key_text(rec.get("title") or "")
+        matched_idx: Optional[int] = None
+
+        for idx, existing in enumerate(survivors):
+            if existing.get("start_date") != rec.get("start_date"):
+                continue
+            existing_norm_title = normalize_key_text(existing.get("title") or "")
+            if rec_norm_title and rec_norm_title == existing_norm_title:
+                matched_idx = idx
+                break
+            dist_km = haversine_km(
+                float(existing["lat"]), float(existing["lng"]),
+                float(rec["lat"]), float(rec["lng"]),
+            )
+            if dist_km <= 0.35 and are_titles_similar(existing.get("title") or "", rec.get("title") or ""):
+                matched_idx = idx
+                break
+
+        if matched_idx is not None:
+            survivor = survivors[matched_idx]
+            merged = _merge_duplicate_records(survivor, rec)
+            if merged != survivor:
+                survivors[matched_idx] = merged
+                modified_ids.add(merged["id"])
+            ids_to_delete.append(rec["id"])
+        else:
+            survivors.append(rec)
+
+    to_update = [s for s in survivors if s["id"] in modified_ids]
+    return to_update, ids_to_delete
+
+
+def cleanup_duplicate_events_in_db(today: date) -> tuple[int, int]:
+    """DB上の既存重複レコード削除と主要施設座標ズレの自動補正を実行する。"""
+    supabase = get_supabase_client()
+    res = (
+        supabase.table("events")
+        .select("id,title,start_date,end_date,start_time,end_time,venue_name,address,lat,lng,categories,tags,weather_policy,summary,source_url,updated_at")
+        .gte("end_date", today.isoformat())
+        .limit(1000)
+        .execute()
+    )
+    rows = res.data or []
+    to_update, ids_to_delete = plan_db_dedup_and_coord_heal(rows)
+
+    updated_count = 0
+    if to_update:
+        updated_count = upsert_to_supabase(to_update)
+
+    deleted_count = 0
+    for i in range(0, len(ids_to_delete), 50):
+        chunk = ids_to_delete[i : i + 50]
+        del_res = supabase.table("events").delete().in_("id", chunk).execute()
+        deleted_count += len(del_res.data) if del_res.data else len(chunk)
+
+    return updated_count, deleted_count
+
+
 def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Optional[str] = None):
     if not os.environ.get("GEMINI_API_KEY"):
         raise RuntimeError("GitHub Secrets の GEMINI_API_KEY が未設定です。")
@@ -918,6 +1025,12 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
     except Exception as e:
         print(f"[WARN] 過去イベント削除に失敗しました: {e}")
 
+    try:
+        healed_count, dup_deleted = cleanup_duplicate_events_in_db(today)
+        print(f"[DB MAINTENANCE] 既存重複を {dup_deleted} 件削除・座標/情報を {healed_count} 件補正しました。")
+    except Exception as e:
+        print(f"[WARN] DB重複整理・座標補正に失敗しました: {e}")
+
     if not deduped_records and error_count == len(targets):
         sys.exit(1)
 
@@ -940,5 +1053,16 @@ if __name__ == "__main__":
         default=None,
         help="指定文字列を含むサイト名・エリアグループのみを実行対象にする（検証用）",
     )
+    parser.add_argument(
+        "--cleanup-only",
+        action="store_true",
+        help="クロールを行わず、DB上の過去イベント削除・重複統合・座標補正のみ実行する",
+    )
     args = parser.parse_args()
-    run_pipeline(dry_run=args.dry_run, force=args.force, target_filter=args.target)
+    if args.cleanup_only:
+        today_jst = get_jst_today()
+        past_n = cleanup_past_events(today_jst)
+        healed_n, dup_n = cleanup_duplicate_events_in_db(today_jst)
+        print(f"[CLEANUP-ONLY] 過去削除={past_n}件 / 重複削除={dup_n}件 / 座標・情報補正={healed_n}件")
+    else:
+        run_pipeline(dry_run=args.dry_run, force=args.force, target_filter=args.target)

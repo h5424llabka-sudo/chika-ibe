@@ -147,6 +147,9 @@
               <button type="button" data-date-preset="tomorrow" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
                 明日
               </button>
+              <button type="button" id="presetWeekendBothBtn" data-date-preset="weekend_both" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+                今週末(土日)
+              </button>
               <button type="button" id="presetSatBtn" data-date-preset="weekend_sat" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
                 今週土曜
               </button>
@@ -169,8 +172,8 @@
         </div>
       </div>
 
-      <!-- 2行目：距離フィルター ＆ カテゴリ選択 -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- 2行目：距離フィルター ＆ エリア・カテゴリ選択 -->
+      <div class="space-y-3">
         <!-- 距離フィルター -->
         <div>
           <label class="block text-xs font-bold text-slate-500 mb-1.5">自宅からの距離範囲</label>
@@ -179,20 +182,31 @@
             <button type="button" data-distance="3" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">3km以内（自転車）</button>
             <button type="button" data-distance="10" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">10km以内</button>
             <button type="button" data-distance="25" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">25km以内（車）</button>
+            <button type="button" data-distance="40" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">40km以内（ドライブ）</button>
           </div>
         </div>
 
-        <!-- カテゴリ選択 -->
-        <div>
-          <label for="categorySelect" class="block text-xs font-bold text-slate-500 mb-1.5">イベントカテゴリ</label>
-          <select id="categorySelect" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium text-slate-800">
-            <option value="all">すべてのカテゴリ</option>
-            <option value="マルシェ・フリマ">マルシェ・フリマ</option>
-            <option value="お祭り・季節イベント">お祭り・季節イベント</option>
-            <option value="体験・ワークショップ">体験・ワークショップ</option>
-            <option value="音楽・ステージ">音楽・ステージ</option>
-            <option value="商業施設イベント">商業施設イベント</option>
-          </select>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- エリア（市区）選択 -->
+          <div>
+            <label for="areaSelect" class="block text-xs font-bold text-slate-500 mb-1.5">エリア（市区）</label>
+            <select id="areaSelect" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium text-slate-800">
+              <option value="all">すべてのエリア</option>
+            </select>
+          </div>
+
+          <!-- カテゴリ選択 -->
+          <div>
+            <label for="categorySelect" class="block text-xs font-bold text-slate-500 mb-1.5">イベントカテゴリ</label>
+            <select id="categorySelect" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium text-slate-800">
+              <option value="all">すべてのカテゴリ</option>
+              <option value="マルシェ・フリマ">マルシェ・フリマ</option>
+              <option value="お祭り・季節イベント">お祭り・季節イベント</option>
+              <option value="体験・ワークショップ">体験・ワークショップ</option>
+              <option value="音楽・ステージ">音楽・ステージ</option>
+              <option value="商業施設イベント">商業施設イベント</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -212,16 +226,24 @@
       </div>
     </section>
 
-    <!-- 検索結果バー：件数・並び替え・表示切替（リスト / 地図） -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-baseline gap-2">
-        <span class="text-sm text-slate-600">該当イベント:</span>
-        <span id="resultCount" class="text-xl font-bold text-slate-900">0</span>
-        <span class="text-sm text-slate-600">件</span>
-        <span id="activeDateLabel" class="text-xs font-medium px-2 py-0.5 rounded-lg bg-brand-50 text-brand-700 ml-1">今日</span>
+    <!-- 検索結果バー：件数・天気・絞り込みトグル・並び替え・表示切替（リスト / 地図） -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-baseline gap-1.5">
+          <span class="text-sm text-slate-600">該当イベント:</span>
+          <span id="resultCount" class="text-xl font-bold text-slate-900">0</span>
+          <span class="text-sm text-slate-600">件</span>
+        </div>
+        <span id="activeDateLabel" class="text-xs font-medium px-2 py-0.5 rounded-lg bg-brand-50 text-brand-700">今日</span>
+        <span id="weatherBadge" class="hidden inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200/80"></span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+      <div class="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+        <!-- 長期イベントを隠すトグル（8日以上の長期展示・イルミ等を非表示） -->
+        <button type="button" id="hideLongTermBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 transition shadow-2xs" aria-pressed="false" title="8日以上続く長期展示・イルミネーション等を非表示にして、単発・週末限定イベントを探しやすくします">
+          <span>単発・短期のみ</span>
+        </button>
+
         <!-- お気に入りのみ表示トグル -->
         <button type="button" id="favoritesOnlyBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 transition shadow-2xs" aria-pressed="false">
           <svg class="w-3.5 h-3.5 text-rose-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -608,9 +630,35 @@
       return {
         satDate,
         sunDate,
+        bothLabel: `${prefix}末 ${satM}/${satD}-${sunD}`,
         satLabel: `${prefix}土曜 ${satM}/${satD}`,
         sunLabel: `${prefix}日曜 ${sunM}/${sunD}`
       };
+    }
+
+    function getEventDurationDays(startDate, endDate) {
+      if (!startDate || !endDate || startDate === endDate) return 1;
+      const [sy, sm, sd] = startDate.split('-').map(Number);
+      const [ey, em, ed] = endDate.split('-').map(Number);
+      if (!sy || !sm || !sd || !ey || !em || !ed) return 1;
+      const diffMs = new Date(ey, em - 1, ed) - new Date(sy, sm - 1, sd);
+      return Math.max(1, Math.round(diffMs / 86400000) + 1);
+    }
+
+    function getDaysUntilDate(targetDateStr) {
+      if (!targetDateStr) return null;
+      const todayStr = getLocalDateString(0);
+      const [ty, tm, td] = todayStr.split('-').map(Number);
+      const [ey, em, ed] = targetDateStr.split('-').map(Number);
+      if (!ty || !ey) return null;
+      return Math.round((new Date(ey, em - 1, ed) - new Date(ty, tm - 1, td)) / 86400000);
+    }
+
+    function extractMunicipality(address) {
+      if (!address || typeof address !== 'string') return 'その他';
+      const cleaned = address.replace(/^(北海道|東京都|(?:京都|大阪)府|.{2,3}県)/, '').trim();
+      const m = cleaned.match(/^([^\s\d０-９]{1,8}?(?:市|区|町|村))/);
+      return m ? m[1] : 'その他';
     }
 
     const _DEMO_TODAY = getLocalDateString(0);
@@ -848,16 +896,20 @@
       date: getLocalDateString(0),
       keyword: '',
       maxDistance: 'all',
+      area: 'all',
       category: 'all',
       selectedTags: [],
       favorites: new Set(),
       favoritesOnly: false,
+      hideLongTerm: false,
       activeDetailEventId: null,
       sortBy: 'distance_asc',
       viewMode: 'list',
       fetchedEvents: [],
       currentEvents: []
     };
+
+    const weatherCache = new Map();
 
     function isDebugUiMode() {
       try {
@@ -1032,6 +1084,149 @@
       renderApp({ refetch: false });
     }
 
+    function updateHideLongTermUi() {
+      const btn = document.getElementById('hideLongTermBtn');
+      if (!btn) return;
+      btn.setAttribute('aria-pressed', String(state.hideLongTerm));
+      if (state.hideLongTerm) {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border bg-amber-500 text-white border-amber-500 hover:bg-amber-600 transition shadow-2xs';
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 transition shadow-2xs';
+      }
+    }
+
+    function updateAreaFilterOptions(baseEvents) {
+      const select = document.getElementById('areaSelect');
+      if (!select) return;
+
+      const counts = new Map();
+      (baseEvents || []).forEach(evt => {
+        const area = extractMunicipality(evt.address);
+        counts.set(area, (counts.get(area) || 0) + 1);
+      });
+
+      const sortedAreas = Array.from(counts.entries())
+        .sort((a, b) => {
+          if (a[0] === 'その他') return 1;
+          if (b[0] === 'その他') return -1;
+          return b[1] - a[1] || a[0].localeCompare(b[0], 'ja');
+        });
+
+      const optionsHtml = ['<option value="all">すべてのエリア</option>'].concat(
+        sortedAreas.map(([area, cnt]) =>
+          `<option value="${escapeHtml(area)}">${escapeHtml(area)} (${cnt}件)</option>`
+        )
+      );
+
+      if (state.area !== 'all' && !counts.has(state.area)) {
+        optionsHtml.push(`<option value="${escapeHtml(state.area)}">${escapeHtml(state.area)} (0件)</option>`);
+      }
+
+      select.innerHTML = optionsHtml.join('');
+      select.value = state.area;
+    }
+
+    // ---------------------------------------------------------
+    // 3-c. 天気予報表示（Open-Meteo 無料API・キー不要）
+    // ---------------------------------------------------------
+    function describeWmoWeather(code) {
+      if (code === 0) return { icon: '☀️', label: '快晴' };
+      if (code === 1 || code === 2) return { icon: '🌤️', label: '晴れ' };
+      if (code === 3) return { icon: '☁️', label: 'くもり' };
+      if (code === 45 || code === 48) return { icon: '🌫️', label: '霧' };
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { icon: '☔', label: '雨' };
+      if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { icon: '❄️', label: '雪' };
+      if (code >= 95) return { icon: '⛈️', label: '雷雨' };
+      return { icon: '🌤️', label: '天気' };
+    }
+
+    async function fetchWeatherForecast(lat, lng) {
+      const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
+      if (weatherCache.has(key)) return weatherCache.get(key);
+
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=16`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const daily = json && json.daily;
+        const map = {};
+        if (daily && Array.isArray(daily.time)) {
+          daily.time.forEach((dt, i) => {
+            map[dt] = {
+              code: daily.weather_code ? daily.weather_code[i] : null,
+              maxTemp: daily.temperature_2m_max ? Math.round(daily.temperature_2m_max[i]) : null,
+              minTemp: daily.temperature_2m_min ? Math.round(daily.temperature_2m_min[i]) : null,
+              rainProb: daily.precipitation_probability_max ? daily.precipitation_probability_max[i] : null
+            };
+          });
+        }
+        weatherCache.set(key, map);
+        return map;
+      } catch (e) {
+        console.warn('天気予報取得スキップ:', e);
+        return null;
+      }
+    }
+
+    async function updateWeatherBadge() {
+      const badge = document.getElementById('weatherBadge');
+      if (!badge) return;
+
+      if (state.date === 'all') {
+        badge.classList.add('hidden');
+        return;
+      }
+
+      const forecastMap = await fetchWeatherForecast(state.origin.lat, state.origin.lng);
+      if (!forecastMap) {
+        badge.classList.add('hidden');
+        return;
+      }
+
+      if (state.date === 'weekend_both') {
+        const wk = getUpcomingWeekendInfo();
+        const satW = forecastMap[wk.satDate];
+        const sunW = forecastMap[wk.sunDate];
+        if (!satW && !sunW) {
+          badge.classList.add('hidden');
+          return;
+        }
+        const parts = [];
+        let rainy = false;
+        if (satW) {
+          const d = describeWmoWeather(satW.code);
+          if ((satW.rainProb || 0) >= 50) rainy = true;
+          parts.push(`土:${d.icon}${satW.maxTemp !== null ? satW.maxTemp + '℃' : ''}${satW.rainProb !== null ? `(${satW.rainProb}%)` : ''}`);
+        }
+        if (sunW) {
+          const d = describeWmoWeather(sunW.code);
+          if ((sunW.rainProb || 0) >= 50) rainy = true;
+          parts.push(`日:${d.icon}${sunW.maxTemp !== null ? sunW.maxTemp + '℃' : ''}${sunW.rainProb !== null ? `(${sunW.rainProb}%)` : ''}`);
+        }
+        badge.textContent = parts.join(' / ');
+        badge.className = rainy
+          ? 'inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200'
+          : 'inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200/80';
+        return;
+      }
+
+      const dayW = forecastMap[state.date];
+      if (!dayW) {
+        badge.classList.add('hidden');
+        return;
+      }
+
+      const desc = describeWmoWeather(dayW.code);
+      const rainy = (dayW.rainProb || 0) >= 50;
+      const tempText = dayW.maxTemp !== null ? ` ${dayW.maxTemp}℃` : '';
+      const rainText = dayW.rainProb !== null ? ` / 降水${dayW.rainProb}%` : '';
+      badge.textContent = `${desc.icon} ${desc.label}${tempText}${rainText}`;
+      badge.className = rainy
+        ? 'inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200'
+        : 'inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200/80';
+    }
+
     function openDbModal() {
       document.getElementById('supabaseUrlInput').value = dbConfig.url || DEFAULT_SUPABASE_URL || '';
       document.getElementById('supabaseKeyInput').value = dbConfig.anonKey || '';
@@ -1173,6 +1368,7 @@
 
     function getDemoFilteredEvents() {
       const todayStr = getLocalDateString(0);
+      const wk = getUpcomingWeekendInfo();
       const enriched = EVENTS_DATA.map(evt => {
         const distance = calculateDistanceKm(state.origin.lat, state.origin.lng, evt.lat, evt.lng);
         return { ...evt, endDate: evt.endDate || evt.date, distance };
@@ -1182,6 +1378,8 @@
         const endDate = evt.endDate || evt.date;
         if (state.date === 'all') {
           if (endDate < todayStr) return false;
+        } else if (state.date === 'weekend_both') {
+          if (evt.date > wk.sunDate || endDate < wk.satDate) return false;
         } else {
           if (state.date < evt.date || state.date > endDate) return false;
         }
@@ -1212,7 +1410,7 @@
               .select('*')
               .gte('end_date', todayStr)
               .order('start_date', { ascending: true })
-              .limit(300);
+              .limit(500);
 
             if (filterCats) query = query.overlaps('categories', filterCats);
             if (filterTags) query = query.contains('tags', filterTags);
@@ -1222,6 +1420,37 @@
             events = (data || [])
               .map(normalizeDbRow)
               .filter(ev => ev.distance <= maxKm);
+          } else if (state.date === 'weekend_both') {
+            const wk = getUpcomingWeekendInfo();
+            const [satRes, sunRes] = await Promise.all([
+              supabaseClient.rpc('search_nearby_events', {
+                user_lat: state.origin.lat,
+                user_lng: state.origin.lng,
+                target_date: wk.satDate,
+                max_distance_km: maxKm,
+                filter_categories: filterCats,
+                filter_tags: filterTags
+              }),
+              supabaseClient.rpc('search_nearby_events', {
+                user_lat: state.origin.lat,
+                user_lng: state.origin.lng,
+                target_date: wk.sunDate,
+                max_distance_km: maxKm,
+                filter_categories: filterCats,
+                filter_tags: filterTags
+              })
+            ]);
+            if (satRes.error) throw satRes.error;
+            if (sunRes.error) throw sunRes.error;
+
+            const mergedMap = new Map();
+            [...(satRes.data || []), ...(sunRes.data || [])].forEach(row => {
+              const norm = normalizeDbRow(row);
+              if (!mergedMap.has(norm.id)) {
+                mergedMap.set(norm.id, norm);
+              }
+            });
+            events = Array.from(mergedMap.values());
           } else {
             const { data, error } = await supabaseClient.rpc('search_nearby_events', {
               user_lat: state.origin.lat,
@@ -1253,6 +1482,14 @@
 
     function applyClientFilterAndSort(baseEvents) {
       let events = Array.isArray(baseEvents) ? [...baseEvents] : [];
+
+      if (state.hideLongTerm) {
+        events = events.filter(evt => getEventDurationDays(evt.date, evt.endDate) <= 7);
+      }
+
+      if (state.area && state.area !== 'all') {
+        events = events.filter(evt => extractMunicipality(evt.address) === state.area);
+      }
 
       if (state.favoritesOnly) {
         events = events.filter(evt => state.favorites.has(evt.id));
@@ -1305,7 +1542,17 @@
             ? 'bg-sky-50 text-sky-700 border-sky-200'
             : 'bg-slate-100 text-slate-700 border-slate-200';
 
-        const isPeriodEvent = Boolean(evt.endDate && evt.endDate !== evt.date);
+        const durationDays = getEventDurationDays(evt.date, evt.endDate);
+        const daysUntilEnd = getDaysUntilDate(evt.endDate || evt.date);
+        const isEndingSoon = durationDays > 1 && daysUntilEnd !== null && daysUntilEnd >= 0 && daysUntilEnd <= 3;
+        const periodBadgeHtml = durationDays > 7
+          ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">長期開催</span>'
+          : durationDays > 1
+            ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">期間開催</span>'
+            : '';
+        const endingSoonBadgeHtml = isEndingSoon
+          ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0">終了間近</span>'
+          : '';
         const isFav = state.favorites.has(evt.id);
         const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
         const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
@@ -1319,11 +1566,12 @@
             <div class="p-4 sm:p-5 space-y-3">
               <!-- 上部メタ：カテゴリ & 距離バッジ -->
               <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1.5 min-w-0">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand-50 text-brand-700 truncate">
                     ${escapeHtml(evt.category)}
                   </span>
-                  ${isPeriodEvent ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">期間開催</span>' : ''}
+                  ${periodBadgeHtml}
+                  ${endingSoonBadgeHtml}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold border ${distBadgeClass}">
@@ -1502,21 +1750,32 @@
     function resolvePresetDate(preset) {
       if (preset === 'today') return getLocalDateString(0);
       if (preset === 'tomorrow') return getLocalDateString(1);
+      if (preset === 'weekend_both') return 'weekend_both';
       if (preset === 'weekend_sat') return getUpcomingWeekendInfo().satDate;
       if (preset === 'weekend_sun') return getUpcomingWeekendInfo().sunDate;
       return preset;
     }
 
+    function formatActiveDateLabel(dateValue) {
+      if (dateValue === 'weekend_both') {
+        const wk = getUpcomingWeekendInfo();
+        return `${formatJapaneseDate(wk.satDate)} 〜 ${formatJapaneseDate(wk.sunDate)}`;
+      }
+      return formatJapaneseDate(dateValue);
+    }
+
     function initDateControls() {
       const weekend = getUpcomingWeekendInfo();
+      const bothBtn = document.getElementById('presetWeekendBothBtn');
       const satBtn = document.getElementById('presetSatBtn');
       const sunBtn = document.getElementById('presetSunBtn');
+      if (bothBtn) bothBtn.textContent = weekend.bothLabel;
       if (satBtn) satBtn.textContent = weekend.satLabel;
       if (sunBtn) sunBtn.textContent = weekend.sunLabel;
 
       const datePicker = document.getElementById('datePicker');
       if (datePicker) {
-        datePicker.value = state.date === 'all' ? '' : state.date;
+        datePicker.value = (state.date === 'all' || state.date === 'weekend_both') ? '' : state.date;
       }
     }
 
@@ -1537,7 +1796,8 @@
     }
 
     async function renderApp({ refetch = true } = {}) {
-      document.getElementById('activeDateLabel').textContent = formatJapaneseDate(state.date);
+      document.getElementById('activeDateLabel').textContent = formatActiveDateLabel(state.date);
+      updateWeatherBadge();
 
       document.querySelectorAll('.date-preset-btn').forEach(btn => {
         const presetVal = resolvePresetDate(btn.getAttribute('data-date-preset'));
@@ -1552,9 +1812,11 @@
 
       const hasActiveFilter =
         state.maxDistance !== 'all' ||
+        state.area !== 'all' ||
         state.category !== 'all' ||
         state.selectedTags.length > 0 ||
         state.favoritesOnly ||
+        state.hideLongTerm ||
         state.keyword.trim() !== '';
       document.getElementById('resetFiltersBtn').classList.toggle('hidden', !hasActiveFilter);
 
@@ -1578,6 +1840,7 @@
       if (reqSeq !== renderRequestSeq) return;
 
       state.fetchedEvents = baseEvents;
+      updateAreaFilterOptions(baseEvents);
       skeleton.classList.add('hidden');
       renderFilteredView();
     }
@@ -1852,9 +2115,22 @@
         btn.addEventListener('click', () => {
           const val = resolvePresetDate(btn.getAttribute('data-date-preset'));
           state.date = val;
-          datePicker.value = val === 'all' ? '' : val;
+          datePicker.value = (val === 'all' || val === 'weekend_both') ? '' : val;
           renderApp();
         });
+      });
+
+      // 長期イベントを隠す（単発・短期のみ）トグル
+      document.getElementById('hideLongTermBtn').addEventListener('click', () => {
+        state.hideLongTerm = !state.hideLongTerm;
+        updateHideLongTermUi();
+        renderApp({ refetch: false });
+      });
+
+      // エリア（市区）変更（クライアント側フィルタで即時反映）
+      document.getElementById('areaSelect').addEventListener('change', (e) => {
+        state.area = e.target.value;
+        renderApp({ refetch: false });
       });
 
       // キーワード検索（クライアント側フィルタのみ・デバウンス付きで再通信しない）
@@ -1909,12 +2185,16 @@
       function resetAllFilters() {
         state.keyword = '';
         state.maxDistance = 'all';
+        state.area = 'all';
         state.category = 'all';
         state.selectedTags = [];
         state.favoritesOnly = false;
+        state.hideLongTerm = false;
         updateFavoritesFilterUi();
+        updateHideLongTermUi();
 
         document.getElementById('keywordInput').value = '';
+        document.getElementById('areaSelect').value = 'all';
         document.getElementById('categorySelect').value = 'all';
 
         document.querySelectorAll('.dist-btn').forEach(b => {
