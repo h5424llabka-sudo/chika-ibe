@@ -121,17 +121,20 @@ create index if not exists events_date_idx on public.events (start_date, end_dat
    * 緯度・経度のカスタム手入力
    * `localStorage` (`chika_ibe_origin_v1`) へ永続化
 2. **検索・絞り込み機能:**
-   * 開催日指定（日付ピッカー、および「今日」「明日」「12/12(土)」「12/13(日)」「すべての日程」のワンタップボタン）
+   * 開催日指定（初期値は当日に動的設定。日付ピッカー、および「今日」「明日」「今週土曜/来週土曜」「今週日曜/来週日曜」「すべての日程」の自動計算ワンタップボタン）
+   * 期間開催イベント対応（カード・詳細モーダル・地図ポップアップで `YYYY/MM/DD(曜) 〜 YYYY/MM/DD(曜)` 期間表記および「期間開催」バッジを表示）
+   * 過去イベント除外（「すべての日程」検索時に `end_date >= 当日` でフィルタリング）
    * キーワード検索（クライアント側フィルタリング）
    * 距離範囲フィルター（指定なし / 3km以内 / 10km以内 / 25km以内）
    * カテゴリ選択（下記マスタ準拠）
    * こだわり条件タグ（複数選択AND検索）
 3. **並び替え:**
    * 自宅から近い順（デフォルト） / 開始時間が早い順 / 終了時間が近い順
-4. **表示切替 ＆ 詳細モーダル:**
+4. **表示切替 ＆ 詳細モーダル ＆ セキュリティ対策:**
    * リスト表示（カード形式・直線距離と自転車/車移動時間目安を表示）
    * マップ表示（Leaflet.js 上に自宅ピンと連番イベントピンを描画）
    * 詳細モーダル（Googleマップ経路案内リンク、公式サイトリンク、雨天対応・概要表示）
+   * XSS対策（HTMLエスケープ・イベント委譲・`http(s)://` URL検証）および Supabase URL の末尾 `/rest/v1` 自動正規化
 
 ### 5-2. カテゴリ・タグ定義（フロント・クローラー共通マスタ）
 
@@ -154,20 +157,24 @@ create index if not exists events_date_idx on public.events (start_date, end_dat
 
 ### 6-1. 処理パイプライン
 1. **HTML取得＆クリーニング (`fetch_and_clean_html`):**
-   * `requests` + `BeautifulSoup4` で不要タグ（`script`, `style`, `nav`, `footer`, `header`, `aside` 等）を除去し、最大8,000文字の本文テキストを抽出。
+   * `requests` + `BeautifulSoup4` で不要タグ（`script`, `style`, `nav`, `footer`, `header`, `aside` 等）を除去。
+   * 残存する `<a href="...">` を `[リンクテキスト](絶対URL)` 形式に変換したうえで、最大12,000文字の本文テキストを抽出し、個別詳細ページURL（`detail_url`）の抽出精度を確保。
 2. **Gemini API 構造化抽出 (`extract_events_with_gemini`):**
+   * 基準日は日本時間（JST / UTC+9）で算出（GitHub Actions の UTC 環境での1日ズレを防止）。
    * `google-genai` SDK の Structured Outputs (`response_schema=ExtractedEventList`) を使用。
    * 混雑エラー（`503 UNAVAILABLE` / `429`）発生時は指数バックオフ（5秒→10秒→20秒）でリトライし、以下の順でモデルをフォールバック:
      1. `gemini-3.8-flash`
      2. `gemini-3.5-flash`
      3. `gemini-3.5-flash-lite`
    * 1サイトあたり最大15件を抽出。
-3. **ジオコーディング (`geocode_with_gsi`):**
+3. **レコード単位バリデーション ＆ ジオコーディング (`validate_and_normalize_event` / `geocode_with_gsi`):**
+   * 日付形式（`YYYY-MM-DD`）・期間整合性（`end_date >= start_date`）・過去イベント除外（`end_date >= JST当日`）・時刻形式（`HH:MM`）・URLスキーム（`http/https`）を1件ずつ検証し、不正レコードのみ安全にスキップ・補正。
    * 住所 → `デフォルトエリア + 会場名` → `デフォルトエリア` の優先順で国土地理院APIへ問い合わせ。
    * 同一バッチ内で `_GEOCODE_CACHE` により重複リクエストを削減。
-4. **重複排除 ＆ Upsert (`upsert_to_supabase`):**
+4. **重複排除・Upsert・過去データ自動削除 (`upsert_to_supabase` / `cleanup_past_events`):**
    * `evt_{YYYYMMDD}_{sha256(start_date + title + venue_name)[:12]}` で決定論的IDを生成し、`on_conflict="id"` で Supabase へ Upsert。
-   * `--dry-run` オプション指定時はDB書き込みをスキップしJSON出力のみ実行。
+   * 実行時に `end_date < JST当日` となった終了済みイベントを Supabase から自動削除。
+   * `--dry-run` オプション指定時はDB書き込み・削除をスキップしJSON出力のみ実行。
 
 ### 6-2. 現在の巡回対象 (`CRAWL_TARGETS`)
 * 流山おおたかの森S・C・イベント一覧 (`https://www.otakanomori-sc.com/event/`)
@@ -183,17 +190,11 @@ create index if not exists events_date_idx on public.events (start_date, end_dat
 
 ここから先の実装・改善として、優先度の高いタスクを以下に記載する。
 
-### 優先度：高（実用性・精度向上）
-1. **フロントエンド初期日付の動的化 (`index.html`):**
-   * 現在、`state.date` と `#datePicker` の初期値がデモ用の固定日付（`2026-12-12`）になっており、プリセットボタンにも `12/12(土)` / `12/13(日)` がハードコードされている。
-   * **改修案:** 初期値を「今日」または「今週末（直近の土曜日）」に動的生成し、プリセットボタンも「今日」「明日」「今週土曜」「今週日曜」「すべての日程」を自動計算して表示する。
-2. **期間イベントの日付表示対応 (`index.html`):**
-   * `start_date` と `end_date` が異なる期間開催イベント（イルミネーション、クリスマスマーケット等）について、カードおよび詳細モーダルで `2026/11/20 〜 2026/12/25` のように期間表記にする（現在は `evt.date` の単日表示のみ）。
-3. **個別詳細ページURL（`detail_url`）の抽出精度向上 (`event_crawler.py`):**
-   * 現在の `fetch_and_clean_html` は `get_text()` でテキストのみ抜き出しているため、イベント毎の個別詳細URL（`<a href="...">`）が欠落し、すべて一覧ページURLになりやすい。
-   * **改修案:** テキスト抽出時に `[リンクテキスト](絶対URL)` 形式で `a` タグのURLを残してLLMに渡すことで、正確な `detail_url` を抽出できるようにする。
-4. **過去イベントの自動クリーンアップ (`event_crawler.py` / Supabase):**
-   * 開催終了日（`end_date`）が過去（例：昨日以前）になったレコードをDBから自動削除する処理、またはフロントエンドの「すべての日程」検索時に `end_date >= today` でフィルタリングする処理を追加する。
+### 優先度：高（実用性・精度向上）— ✅ 実装済み
+1. **フロントエンド初期日付の動的化 (`index.html`):** ✅ 完了（当日を初期値とし、「今日」「明日」「今週/来週土曜」「今週/来週日曜」「すべての日程」を自動計算）
+2. **期間イベントの日付表示対応 (`index.html`):** ✅ 完了（カード・詳細モーダル・地図ポップアップで `YYYY/MM/DD(曜) 〜 YYYY/MM/DD(曜)` 期間表記＆「期間開催」バッジ対応）
+3. **個別詳細ページURL（`detail_url`）の抽出精度向上 (`event_crawler.py`):** ✅ 完了（`<a>` タグを `[リンクテキスト](絶対URL)` 形式で保持してLLMへ渡す処理を追加）
+4. **過去イベントの自動クリーンアップ (`event_crawler.py` / `index.html`):** ✅ 完了（バッチでの `end_date < JST当日` 自動削除＋フロント「すべての日程」検索時の `end_date >= 当日` フィルタ追加）
 
 ### 優先度：中（データ拡充・UX強化）
 5. **JS動的描画サイト（流山市公式カレンダー等）への対応:**

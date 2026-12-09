@@ -131,19 +131,19 @@
             開催日を指定
           </label>
           <div class="flex flex-wrap items-center gap-2">
-            <input type="date" id="datePicker" value="2026-12-12" class="px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white font-medium text-slate-800">
+            <input type="date" id="datePicker" value="" class="px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white font-medium text-slate-800">
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-              <button type="button" data-date-preset="today" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+              <button type="button" data-date-preset="today" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-brand-600 text-white border-brand-600">
                 今日
               </button>
               <button type="button" data-date-preset="tomorrow" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
                 明日
               </button>
-              <button type="button" data-date-preset="2026-12-12" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-brand-600 text-white border-brand-600">
-                今週末 12/12(土)
+              <button type="button" id="presetSatBtn" data-date-preset="weekend_sat" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+                今週土曜
               </button>
-              <button type="button" data-date-preset="2026-12-13" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
-                12/13(日)
+              <button type="button" id="presetSunBtn" data-date-preset="weekend_sun" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+                今週日曜
               </button>
               <button type="button" data-date-preset="all" class="date-preset-btn px-3 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
                 すべての日程
@@ -210,7 +210,7 @@
         <span class="text-sm text-slate-600">該当イベント:</span>
         <span id="resultCount" class="text-xl font-bold text-slate-900">0</span>
         <span class="text-sm text-slate-600">件</span>
-        <span id="activeDateLabel" class="text-xs font-medium px-2 py-0.5 rounded-lg bg-brand-50 text-brand-700 ml-1">2026/12/12(土)</span>
+        <span id="activeDateLabel" class="text-xs font-medium px-2 py-0.5 rounded-lg bg-brand-50 text-brand-700 ml-1">今日</span>
       </div>
 
       <div class="flex items-center gap-2 self-start sm:self-auto">
@@ -506,8 +506,84 @@
     //      貼り付けてから GitHub に保存すると、スマホで開いた瞬間からLive DBに接続されます。
     //      （※Secret key (sb_secret_...) は絶対にここに書かないでください）
     // ---------------------------------------------------------
-    const DEFAULT_SUPABASE_URL = 'https://dltmgnmdzyrmvdrntjjt.supabase.co/rest/v1/';
+    const DEFAULT_SUPABASE_URL = 'https://dltmgnmdzyrmvdrntjjt.supabase.co';
     const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_87O5-yImdNYCzZR8MQS0iQ_Ro2bG6__';
+
+    // ---------------------------------------------------------
+    // 0-b. セキュリティ・URL・日付ユーティリティ
+    // ---------------------------------------------------------
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function sanitizeHttpUrl(rawUrl) {
+      if (!rawUrl || typeof rawUrl !== 'string') return '';
+      try {
+        const parsed = new URL(rawUrl.trim());
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          return parsed.href;
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    function normalizeSupabaseUrl(rawUrl) {
+      if (!rawUrl || typeof rawUrl !== 'string') return '';
+      return rawUrl.trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+    }
+
+    function getLocalDateString(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getUpcomingWeekendInfo() {
+      const now = new Date();
+      const day = now.getDay(); // 0:日 〜 6:土
+      let satOffset;
+      let sunOffset;
+      let prefix;
+
+      if (day === 0) {
+        satOffset = 6;
+        sunOffset = 7;
+        prefix = '来週';
+      } else if (day === 6) {
+        satOffset = 7;
+        sunOffset = 8;
+        prefix = '来週';
+      } else {
+        satOffset = 6 - day;
+        sunOffset = 7 - day;
+        prefix = '今週';
+      }
+
+      const satDate = getLocalDateString(satOffset);
+      const sunDate = getLocalDateString(sunOffset);
+      const [, satM, satD] = satDate.split('-').map(Number);
+      const [, sunM, sunD] = sunDate.split('-').map(Number);
+
+      return {
+        satDate,
+        sunDate,
+        satLabel: `${prefix}土曜 ${satM}/${satD}`,
+        sunLabel: `${prefix}日曜 ${sunM}/${sunD}`
+      };
+    }
+
+    const _DEMO_TODAY = getLocalDateString(0);
+    const _DEMO_WEEKEND = getUpcomingWeekendInfo();
+    const _DEMO_PERIOD_START = getLocalDateString(-3);
+    const _DEMO_PERIOD_END = getLocalDateString(14);
 
     // ---------------------------------------------------------
     // 1. 起点プリセット & モックイベントデータ（デモ用）
@@ -524,7 +600,8 @@
       {
         id: 'evt_01',
         title: '南流山駅前 冬のほっこりマルシェ＆キッチンカー',
-        date: '2026-12-12',
+        date: _DEMO_TODAY,
+        endDate: _DEMO_TODAY,
         startTime: '10:00',
         endTime: '15:30',
         venue: '南流山中央公園',
@@ -540,10 +617,11 @@
       },
       {
         id: 'evt_02',
-        title: '流山おおたかの森 クリスマスクラフト体験会',
-        date: '2026-12-12',
+        title: '流山おおたかの森 ウィンターイルミネーション＆クラフト体験',
+        date: _DEMO_PERIOD_START,
+        endDate: _DEMO_PERIOD_END,
         startTime: '10:30',
-        endTime: '16:30',
+        endTime: '20:00',
         venue: '流山おおたかの森S・C FLAPS イベントスペース',
         address: '千葉県流山市おおたかの森南1-5-1',
         lat: 35.8712,
@@ -552,13 +630,14 @@
         tags: ['子ども向け', '屋内・雨天OK', '駐車場あり', '予約不要'],
         weatherPolicy: '屋内開催のため雨天決行',
         parking: '施設駐車場あり（買い物割引サービス対象）',
-        description: '松ぼっくりツリーやオリジナルスノードームを作る親子向けワークショップ。当日先着順で随時受付します。',
+        description: '期間限定のイルミネーション展示と、松ぼっくりツリーやオリジナルスノードームを作る親子向けワークショップ。当日先着順で随時受付します。',
         sourceUrl: 'https://example.com/events/otakanomori-craft'
       },
       {
         id: 'evt_03',
         title: '21世紀の森と広場 冬のバードウォッチング＆自然観察会',
-        date: '2026-12-12',
+        date: _DEMO_WEEKEND.satDate,
+        endDate: _DEMO_WEEKEND.satDate,
         startTime: '09:30',
         endTime: '12:00',
         venue: '21世紀の森と広場 パークセンター前',
@@ -575,7 +654,8 @@
       {
         id: 'evt_04',
         title: '三郷におどりプラザ 親子で楽しむウインターコンサート',
-        date: '2026-12-12',
+        date: _DEMO_WEEKEND.satDate,
+        endDate: _DEMO_WEEKEND.satDate,
         startTime: '13:30',
         endTime: '15:00',
         venue: 'におどりプラザ 3階会議室・ホール',
@@ -592,7 +672,8 @@
       {
         id: 'evt_05',
         title: '柏の葉T-SITE 冬のパンとコーヒーフェスティバル',
-        date: '2026-12-12',
+        date: _DEMO_WEEKEND.satDate,
+        endDate: _DEMO_WEEKEND.sunDate,
         startTime: '10:00',
         endTime: '16:00',
         venue: '柏の葉T-SITE メインテラス',
@@ -609,7 +690,8 @@
       {
         id: 'evt_06',
         title: 'ららぽーと新三郷 キッズ職業体験＆スタンプラリー',
-        date: '2026-12-12',
+        date: _DEMO_WEEKEND.satDate,
+        endDate: _DEMO_WEEKEND.satDate,
         startTime: '11:00',
         endTime: '17:00',
         venue: 'ららぽーと新三郷 1F 屋内広場',
@@ -626,7 +708,8 @@
       {
         id: 'evt_07',
         title: '古民家ギャラリー 歳末手づくり市＆お餅つき大会',
-        date: '2026-12-12',
+        date: _DEMO_WEEKEND.satDate,
+        endDate: _DEMO_WEEKEND.satDate,
         startTime: '10:00',
         endTime: '14:30',
         venue: '流山本町 杜のアトリエ黎明',
@@ -643,7 +726,8 @@
       {
         id: 'evt_08',
         title: '松戸南部市場 歳末感謝フェア＆マグロ解体ショー',
-        date: '2026-12-12',
+        date: _DEMO_WEEKEND.satDate,
+        endDate: _DEMO_WEEKEND.satDate,
         startTime: '08:30',
         endTime: '13:00',
         venue: '松戸南部市場 関連食品棟前広場',
@@ -660,7 +744,8 @@
       {
         id: 'evt_09',
         title: '水元公園 冬のファミリーオリエンテーリング大会',
-        date: '2026-12-13',
+        date: _DEMO_WEEKEND.sunDate,
+        endDate: _DEMO_WEEKEND.sunDate,
         startTime: '09:30',
         endTime: '14:00',
         venue: '都立水元公園 中央広場',
@@ -677,7 +762,8 @@
       {
         id: 'evt_10',
         title: '柏駅東口 イルミネーション点灯＆ゴスペルライブ',
-        date: '2026-12-13',
+        date: _DEMO_WEEKEND.sunDate,
+        endDate: _DEMO_WEEKEND.sunDate,
         startTime: '15:00',
         endTime: '19:00',
         venue: '柏駅東口 ダブルデッキ特設ステージ',
@@ -694,7 +780,8 @@
       {
         id: 'evt_11',
         title: 'テラスモール松戸 絵本読み聞かせ＆パペットシアター',
-        date: '2026-12-13',
+        date: _DEMO_WEEKEND.sunDate,
+        endDate: _DEMO_WEEKEND.sunDate,
         startTime: '11:00',
         endTime: '15:30',
         venue: 'テラスモール松戸 2F こもれびステージ',
@@ -718,19 +805,12 @@
 
     let supabaseClient = null;
     let dbConfig = { url: '', anonKey: '' };
-
-    function getLocalDateString(offsetDays = 0) {
-      const d = new Date();
-      d.setDate(d.getDate() + offsetDays);
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${day}`;
-    }
+    let latestGsiCandidates = [];
+    let renderRequestSeq = 0;
 
     let state = {
       origin: { ...ORIGIN_PRESETS[0] },
-      date: '2026-12-12',
+      date: getLocalDateString(0),
       keyword: '',
       maxDistance: 'all',
       category: 'all',
@@ -751,8 +831,10 @@
         const raw = localStorage.getItem(SUPABASE_CONFIG_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.url && parsed.anonKey) {
-            dbConfig = { url: parsed.url.trim(), anonKey: parsed.anonKey.trim() };
+          const normalizedUrl = normalizeSupabaseUrl(parsed && parsed.url);
+          const anonKey = parsed && parsed.anonKey ? String(parsed.anonKey).trim() : '';
+          if (normalizedUrl && anonKey) {
+            dbConfig = { url: normalizedUrl, anonKey };
             initSupabaseClient();
             updateDbStatusBadge();
             return;
@@ -762,10 +844,12 @@
         console.warn('Supabase設定読み込みエラー:', e);
       }
 
-      if (DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_ANON_KEY) {
+      const defaultUrl = normalizeSupabaseUrl(DEFAULT_SUPABASE_URL);
+      const defaultKey = (DEFAULT_SUPABASE_ANON_KEY || '').trim();
+      if (defaultUrl && defaultKey) {
         dbConfig = {
-          url: DEFAULT_SUPABASE_URL.trim(),
-          anonKey: DEFAULT_SUPABASE_ANON_KEY.trim()
+          url: defaultUrl,
+          anonKey: defaultKey
         };
         initSupabaseClient();
       }
@@ -773,7 +857,9 @@
     }
 
     function initSupabaseClient() {
-      if (dbConfig.url && dbConfig.anonKey && window.supabase) {
+      const normalizedUrl = normalizeSupabaseUrl(dbConfig.url);
+      if (normalizedUrl && dbConfig.anonKey && window.supabase) {
+        dbConfig.url = normalizedUrl;
         try {
           supabaseClient = window.supabase.createClient(dbConfig.url, dbConfig.anonKey);
         } catch (e) {
@@ -844,9 +930,24 @@
     function formatJapaneseDate(dateStr) {
       if (!dateStr || dateStr === 'all') return 'すべての日程';
       const [y, m, d] = dateStr.split('-').map(Number);
+      if (!y || !m || !d) return String(dateStr);
       const dt = new Date(y, m - 1, d);
       const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
       return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}(${weekdays[dt.getDay()]})`;
+    }
+
+    function formatEventDateRange(startDate, endDate) {
+      if (!endDate || endDate === startDate) {
+        return formatJapaneseDate(startDate);
+      }
+      return `${formatJapaneseDate(startDate)} 〜 ${formatJapaneseDate(endDate)}`;
+    }
+
+    function formatEventTimeRange(startTime, endTime) {
+      if (startTime && endTime) return `${startTime}〜${endTime}`;
+      if (startTime) return `${startTime}〜`;
+      if (endTime) return `〜${endTime}`;
+      return '時間要確認';
     }
 
     function showToast(msg) {
@@ -907,14 +1008,14 @@
     function normalizeDbRow(row) {
       const catList = Array.isArray(row.categories) && row.categories.length > 0 ? row.categories : ['イベント'];
       return {
-        id: row.id,
-        title: row.title,
+        id: String(row.id ?? ''),
+        title: row.title || '名称未設定イベント',
         date: row.start_date,
         endDate: row.end_date || row.start_date,
-        startTime: row.start_time || '10:00',
-        endTime: row.end_time || '16:00',
-        venue: row.venue_name,
-        address: row.address,
+        startTime: row.start_time || '',
+        endTime: row.end_time || '',
+        venue: row.venue_name || '',
+        address: row.address || '',
         lat: Number(row.lat),
         lng: Number(row.lng),
         category: catList[0],
@@ -925,7 +1026,7 @@
           ? '駐車場あり（詳細は案内を確認）'
           : '近隣駐車場または公共交通機関をご利用ください',
         description: row.summary || '地域で開催されるローカルイベントです。',
-        sourceUrl: row.source_url || '',
+        sourceUrl: sanitizeHttpUrl(row.source_url),
         distance: typeof row.distance_km === 'number'
           ? row.distance_km
           : calculateDistanceKm(state.origin.lat, state.origin.lng, Number(row.lat), Number(row.lng))
@@ -933,13 +1034,19 @@
     }
 
     function getDemoFilteredEvents() {
+      const todayStr = getLocalDateString(0);
       const enriched = EVENTS_DATA.map(evt => {
         const distance = calculateDistanceKm(state.origin.lat, state.origin.lng, evt.lat, evt.lng);
-        return { ...evt, distance };
+        return { ...evt, endDate: evt.endDate || evt.date, distance };
       });
 
       return enriched.filter(evt => {
-        if (state.date !== 'all' && evt.date !== state.date) return false;
+        const endDate = evt.endDate || evt.date;
+        if (state.date === 'all') {
+          if (endDate < todayStr) return false;
+        } else {
+          if (state.date < evt.date || state.date > endDate) return false;
+        }
         if (state.maxDistance !== 'all' && evt.distance > Number(state.maxDistance)) return false;
         if (state.category !== 'all' && evt.category !== state.category) return false;
         if (state.selectedTags.length > 0) {
@@ -961,9 +1068,11 @@
           const filterTags = state.selectedTags.length > 0 ? state.selectedTags : null;
 
           if (state.date === 'all') {
+            const todayStr = getLocalDateString(0);
             let query = supabaseClient
               .from('events')
               .select('*')
+              .gte('end_date', todayStr)
               .order('start_date', { ascending: true })
               .limit(100);
 
@@ -1013,14 +1122,13 @@
         if (state.sortBy === 'distance_asc') {
           return a.distance - b.distance;
         } else if (state.sortBy === 'start_asc') {
-          return a.startTime.localeCompare(b.startTime) || a.distance - b.distance;
+          return (a.startTime || '99:99').localeCompare(b.startTime || '99:99') || a.distance - b.distance;
         } else if (state.sortBy === 'end_asc') {
-          return a.endTime.localeCompare(b.endTime) || a.distance - b.distance;
+          return (a.endTime || '99:99').localeCompare(b.endTime || '99:99') || a.distance - b.distance;
         }
         return 0;
       });
 
-      state.currentEvents = events;
       return events;
     }
 
@@ -1049,8 +1157,12 @@
             ? 'bg-sky-50 text-sky-700 border-sky-200'
             : 'bg-slate-100 text-slate-700 border-slate-200';
 
+        const isPeriodEvent = Boolean(evt.endDate && evt.endDate !== evt.date);
+        const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
+        const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
+
         const tagsHtml = evt.tags.map(t =>
-          `<span class="px-2 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 text-slate-600">${t}</span>`
+          `<span class="px-2 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 text-slate-600">${escapeHtml(t)}</span>`
         ).join('');
 
         return `
@@ -1058,9 +1170,12 @@
             <div class="p-4 sm:p-5 space-y-3">
               <!-- 上部メタ：カテゴリ & 距離バッジ -->
               <div class="flex items-center justify-between gap-2">
-                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand-50 text-brand-700 truncate">
-                  ${evt.category}
-                </span>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand-50 text-brand-700 truncate">
+                    ${escapeHtml(evt.category)}
+                  </span>
+                  ${isPeriodEvent ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">期間開催</span>' : ''}
+                </div>
                 <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold border ${distBadgeClass} shrink-0">
                   約 ${evt.distance.toFixed(1)} km
                 </span>
@@ -1068,23 +1183,23 @@
 
               <!-- タイトル -->
               <h3 class="text-base font-bold text-slate-900 group-hover:text-brand-700 transition leading-snug line-clamp-2">
-                ${evt.title}
+                ${escapeHtml(evt.title)}
               </h3>
 
               <!-- 日時・会場 -->
               <div class="space-y-1.5 text-xs text-slate-600">
-                <div class="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <svg class="w-4 h-4 text-brand-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <div class="flex items-start gap-1.5 font-semibold text-slate-800">
+                  <svg class="w-4 h-4 text-brand-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                   </svg>
-                  <span>${formatJapaneseDate(evt.date)} ${evt.startTime}〜${evt.endTime}</span>
+                  <span>${escapeHtml(dateRangeText)} ${escapeHtml(timeRangeText)}</span>
                 </div>
                 <div class="flex items-start gap-1.5">
                   <svg class="w-4 h-4 text-slate-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
                   </svg>
-                  <span class="line-clamp-1">${evt.venue}</span>
+                  <span class="line-clamp-1">${escapeHtml(evt.venue)}</span>
                 </div>
               </div>
 
@@ -1099,7 +1214,7 @@
               <div class="text-[11px] text-slate-500 font-medium">
                 自転車約${bikeMins}分 / 車約${carMins}分
               </div>
-              <button type="button" onclick="openEventDetail('${evt.id}')" class="px-3.5 py-1.5 rounded-xl bg-white hover:bg-brand-600 text-brand-700 hover:text-white border border-brand-200 hover:border-brand-600 text-xs font-bold transition shadow-2xs">
+              <button type="button" data-event-id="${escapeHtml(evt.id)}" class="open-detail-btn px-3.5 py-1.5 rounded-xl bg-white hover:bg-brand-600 text-brand-700 hover:text-white border border-brand-200 hover:border-brand-600 text-xs font-bold transition shadow-2xs">
                 詳細を見る
               </button>
             </div>
@@ -1129,7 +1244,7 @@
         iconAnchor: [14, 14]
       });
       L.marker([state.origin.lat, state.origin.lng], { icon: homeIcon })
-        .bindPopup(`<strong>起点：${state.origin.name}</strong>`)
+        .bindPopup(`<strong>起点：${escapeHtml(state.origin.name)}</strong>`)
         .addTo(markersLayer);
       bounds.push([state.origin.lat, state.origin.lng]);
 
@@ -1141,12 +1256,16 @@
           iconAnchor: [13, 13]
         });
 
+        const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
+        const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
+
         const popupHtml = `
           <div style="min-width:190px;font-family:sans-serif;">
-            <div style="font-size:11px;color:#4f46e5;font-weight:bold;">約 ${evt.distance.toFixed(1)} km・${evt.category}</div>
-            <div style="font-size:13px;font-weight:bold;margin:3px 0;color:#0f172a;">${evt.title}</div>
-            <div style="font-size:11px;color:#475569;margin-bottom:6px;">${evt.startTime}〜${evt.endTime} @ ${evt.venue}</div>
-            <button type="button" onclick="openEventDetail('${evt.id}')" style="background:#4f46e5;color:#fff;border:none;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:bold;cursor:pointer;width:100%;">
+            <div style="font-size:11px;color:#4f46e5;font-weight:bold;">約 ${evt.distance.toFixed(1)} km・${escapeHtml(evt.category)}</div>
+            <div style="font-size:13px;font-weight:bold;margin:3px 0;color:#0f172a;">${escapeHtml(evt.title)}</div>
+            <div style="font-size:11px;color:#475569;margin-bottom:2px;">${escapeHtml(dateRangeText)} ${escapeHtml(timeRangeText)}</div>
+            <div style="font-size:11px;color:#475569;margin-bottom:6px;">@ ${escapeHtml(evt.venue)}</div>
+            <button type="button" class="open-detail-btn" data-event-id="${escapeHtml(evt.id)}" style="background:#4f46e5;color:#fff;border:none;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:bold;cursor:pointer;width:100%;">
               詳細を開く
             </button>
           </div>
@@ -1174,10 +1293,26 @@
     function resolvePresetDate(preset) {
       if (preset === 'today') return getLocalDateString(0);
       if (preset === 'tomorrow') return getLocalDateString(1);
+      if (preset === 'weekend_sat') return getUpcomingWeekendInfo().satDate;
+      if (preset === 'weekend_sun') return getUpcomingWeekendInfo().sunDate;
       return preset;
     }
 
+    function initDateControls() {
+      const weekend = getUpcomingWeekendInfo();
+      const satBtn = document.getElementById('presetSatBtn');
+      const sunBtn = document.getElementById('presetSunBtn');
+      if (satBtn) satBtn.textContent = weekend.satLabel;
+      if (sunBtn) sunBtn.textContent = weekend.sunLabel;
+
+      const datePicker = document.getElementById('datePicker');
+      if (datePicker) {
+        datePicker.value = state.date === 'all' ? '' : state.date;
+      }
+    }
+
     async function renderApp() {
+      const reqSeq = ++renderRequestSeq;
       document.getElementById('activeDateLabel').textContent = formatJapaneseDate(state.date);
 
       document.querySelectorAll('.date-preset-btn').forEach(btn => {
@@ -1209,6 +1344,9 @@
       }
 
       const filteredEvents = await fetchAndSortEvents();
+      if (reqSeq !== renderRequestSeq) return;
+
+      state.currentEvents = filteredEvents;
       skeleton.classList.add('hidden');
 
       document.getElementById('resultCount').textContent = filteredEvents.length;
@@ -1227,7 +1365,7 @@
     // ---------------------------------------------------------
     // 9. モーダル操作（詳細モーダル ＆ 起点設定モーダル ＆ 国土地理院API検索）
     // ---------------------------------------------------------
-    window.openEventDetail = function(eventId) {
+    function openEventDetail(eventId) {
       const evt = state.currentEvents.find(item => item.id === eventId) || EVENTS_DATA.find(item => item.id === eventId);
       if (!evt) return;
 
@@ -1236,12 +1374,15 @@
         : calculateDistanceKm(state.origin.lat, state.origin.lng, evt.lat, evt.lng);
       const { bikeMins, carMins } = getTravelEstimates(dist);
 
+      const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
+      const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
+
       document.getElementById('modalCategoryBadge').textContent = evt.category;
       document.getElementById('modalTitle').textContent = evt.title;
       document.getElementById('modalDistance').textContent = dist.toFixed(1);
       document.getElementById('modalBikeTime').textContent = bikeMins;
       document.getElementById('modalCarTime').textContent = carMins;
-      document.getElementById('modalDateTime').textContent = `${formatJapaneseDate(evt.date)} ${evt.startTime} 〜 ${evt.endTime}`;
+      document.getElementById('modalDateTime').textContent = `${dateRangeText} ${timeRangeText}`;
       document.getElementById('modalVenue').textContent = evt.venue;
       document.getElementById('modalAddress').textContent = evt.address;
       document.getElementById('modalWeather').textContent = evt.weatherPolicy;
@@ -1249,22 +1390,24 @@
       document.getElementById('modalDescription').textContent = evt.description;
 
       document.getElementById('modalTags').innerHTML = evt.tags.map(t =>
-        `<span class="px-2.5 py-0.5 text-xs font-medium rounded-lg bg-slate-100 text-slate-700">${t}</span>`
+        `<span class="px-2.5 py-0.5 text-xs font-medium rounded-lg bg-slate-100 text-slate-700">${escapeHtml(t)}</span>`
       ).join('');
 
-      const gmapUrl = `https://www.google.com/maps/dir/?api=1&origin=${state.origin.lat},${state.origin.lng}&destination=${evt.lat},${evt.lng}`;
+      const gmapUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(state.origin.lat)},${encodeURIComponent(state.origin.lng)}&destination=${encodeURIComponent(evt.lat)},${encodeURIComponent(evt.lng)}`;
       document.getElementById('modalGmapLink').href = gmapUrl;
 
       const sourceLink = document.getElementById('modalSourceLink');
-      if (evt.sourceUrl) {
-        sourceLink.href = evt.sourceUrl;
+      const safeSourceUrl = sanitizeHttpUrl(evt.sourceUrl);
+      if (safeSourceUrl) {
+        sourceLink.href = safeSourceUrl;
         sourceLink.classList.remove('hidden');
       } else {
+        sourceLink.href = '#';
         sourceLink.classList.add('hidden');
       }
 
       document.getElementById('detailModal').classList.remove('hidden');
-    };
+    }
 
     function closeDetailModal() {
       document.getElementById('detailModal').classList.add('hidden');
@@ -1275,8 +1418,8 @@
       presetList.innerHTML = ORIGIN_PRESETS.map(p => {
         const isCurrent = Math.abs(p.lat - state.origin.lat) < 0.0005 && Math.abs(p.lng - state.origin.lng) < 0.0005;
         return `
-          <button type="button" onclick="selectPresetOrigin('${p.id}')" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition ${isCurrent ? 'bg-brand-50 border-brand-500 text-brand-900 font-bold' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800 font-medium'}">
-            <span class="text-sm">${p.name}</span>
+          <button type="button" data-preset-id="${escapeHtml(p.id)}" class="preset-origin-btn flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition ${isCurrent ? 'bg-brand-50 border-brand-500 text-brand-900 font-bold' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800 font-medium'}">
+            <span class="text-sm">${escapeHtml(p.name)}</span>
             <span class="text-[11px] text-slate-400">${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}</span>
           </button>
         `;
@@ -1292,13 +1435,13 @@
       document.getElementById('originModal').classList.add('hidden');
     }
 
-    window.selectPresetOrigin = function(presetId) {
+    function selectPresetOrigin(presetId) {
       const found = ORIGIN_PRESETS.find(p => p.id === presetId);
       if (found) {
         setOrigin({ ...found }, true);
         closeOriginModal();
       }
-    };
+    }
 
     // 国土地理院APIによる住所・駅名ジオコーディング検索
     async function searchAddressWithGSI() {
@@ -1325,27 +1468,31 @@
         const data = await res.json();
 
         if (!Array.isArray(data) || data.length === 0) {
+          latestGsiCandidates = [];
           statusEl.textContent = '該当する地点が見つかりませんでした。別の表記（例：駅名や市区町村名）をお試しください。';
           return;
         }
 
         statusEl.classList.add('hidden');
-        resultsEl.innerHTML = data.slice(0, 6).map((item) => {
-          const title = (item.properties && item.properties.title) ? item.properties.title : query;
+        latestGsiCandidates = data.slice(0, 6).map((item) => {
+          const title = (item.properties && item.properties.title) ? String(item.properties.title) : query;
           const coords = item.geometry && item.geometry.coordinates ? item.geometry.coordinates : [139.9036, 35.8383];
-          const lng = Number(coords[0]);
-          const lat = Number(coords[1]);
-          const encodedTitle = encodeURIComponent(title);
-          return `
-            <button type="button" onclick="applyGsiCandidate(decodeURIComponent('${encodedTitle}'), ${lat}, ${lng})" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-brand-200 bg-brand-50/60 hover:bg-brand-100 text-left transition">
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">${title}</div>
-                <div class="text-[11px] text-slate-500">緯度: ${lat.toFixed(4)} / 経度: ${lng.toFixed(4)}</div>
-              </div>
-              <span class="text-xs font-bold text-brand-700 shrink-0">選択</span>
-            </button>
-          `;
-        }).join('');
+          return {
+            title,
+            lng: Number(coords[0]),
+            lat: Number(coords[1])
+          };
+        });
+
+        resultsEl.innerHTML = latestGsiCandidates.map((cand, idx) => `
+          <button type="button" data-gsi-index="${idx}" class="gsi-candidate-btn w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-brand-200 bg-brand-50/60 hover:bg-brand-100 text-left transition">
+            <div class="min-w-0">
+              <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(cand.title)}</div>
+              <div class="text-[11px] text-slate-500">緯度: ${cand.lat.toFixed(4)} / 経度: ${cand.lng.toFixed(4)}</div>
+            </div>
+            <span class="text-xs font-bold text-brand-700 shrink-0">選択</span>
+          </button>
+        `).join('');
         resultsEl.classList.remove('hidden');
       } catch (err) {
         console.error('GSIジオコーディングエラー:', err);
@@ -1353,10 +1500,12 @@
       }
     }
 
-    window.applyGsiCandidate = function(title, lat, lng) {
-      setOrigin({ name: title, lat: Number(lat), lng: Number(lng) }, true);
+    function applyGsiCandidate(index) {
+      const cand = latestGsiCandidates[index];
+      if (!cand) return;
+      setOrigin({ name: cand.title, lat: Number(cand.lat), lng: Number(cand.lng) }, true);
       closeOriginModal();
-    };
+    }
 
     // ---------------------------------------------------------
     // 10. イベントリスナー初期化
@@ -1364,6 +1513,36 @@
     document.addEventListener('DOMContentLoaded', () => {
       loadSupabaseConfig();
       loadOriginFromStorage();
+      initDateControls();
+
+      // イベント委譲（XSS対策：インラインonclick廃止）
+      document.getElementById('eventGrid').addEventListener('click', (e) => {
+        const btn = e.target.closest('.open-detail-btn');
+        if (btn && btn.dataset.eventId) {
+          openEventDetail(btn.dataset.eventId);
+        }
+      });
+
+      document.getElementById('mapContainer').addEventListener('click', (e) => {
+        const btn = e.target.closest('.open-detail-btn');
+        if (btn && btn.dataset.eventId) {
+          openEventDetail(btn.dataset.eventId);
+        }
+      });
+
+      document.getElementById('presetList').addEventListener('click', (e) => {
+        const btn = e.target.closest('.preset-origin-btn');
+        if (btn && btn.dataset.presetId) {
+          selectPresetOrigin(btn.dataset.presetId);
+        }
+      });
+
+      document.getElementById('gsiResultsList').addEventListener('click', (e) => {
+        const btn = e.target.closest('.gsi-candidate-btn');
+        if (btn && btn.dataset.gsiIndex !== undefined) {
+          applyGsiCandidate(Number(btn.dataset.gsiIndex));
+        }
+      });
 
       // Supabase接続設定モーダル操作
       document.getElementById('openDbModalBtn').addEventListener('click', openDbModal);
@@ -1374,7 +1553,7 @@
       });
 
       document.getElementById('saveDbConfigBtn').addEventListener('click', () => {
-        const url = document.getElementById('supabaseUrlInput').value.trim();
+        const url = normalizeSupabaseUrl(document.getElementById('supabaseUrlInput').value);
         const anonKey = document.getElementById('supabaseKeyInput').value.trim();
         if (!url || !anonKey) {
           showToast('SUPABASE_URL と Publishable key の両方を入力してください');
