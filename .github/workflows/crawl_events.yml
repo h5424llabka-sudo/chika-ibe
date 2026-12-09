@@ -19,7 +19,7 @@ concurrency:
 jobs:
   crawl:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
@@ -36,7 +36,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Restore differential crawl cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .crawl_state.json
           key: crawl-state-${{ github.run_id }}
@@ -56,3 +56,10 @@ jobs:
           else
             python -u event_crawler.py
           fi
+
+      - name: Save differential crawl cache
+        if: always() && hashFiles('.crawl_state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .crawl_state.json
+          key: crawl-state-${{ github.run_id }}-${{ github.run_attempt }}

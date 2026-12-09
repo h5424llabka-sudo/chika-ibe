@@ -50,6 +50,7 @@ CRAWL_STATE_FILE = BASE_DIR / ".crawl_state.json"
 
 JST = timezone(timedelta(hours=9))
 DEFAULT_CACHE_REFRESH_DAYS = 3
+DEFAULT_MAX_RUNTIME_SECONDS = 900  # 15分のソフト上限（GitHub Actions の強制キャンセル前に安全終了）
 
 
 def get_jst_today() -> date:
@@ -62,6 +63,13 @@ def get_cache_refresh_days() -> int:
     if raw.isdigit() and int(raw) >= 1:
         return int(raw)
     return DEFAULT_CACHE_REFRESH_DAYS
+
+
+def get_max_runtime_seconds() -> int:
+    raw = os.environ.get("CRAWL_MAX_RUNTIME_SECONDS", "").strip()
+    if raw.isdigit() and int(raw) >= 60:
+        return int(raw)
+    return DEFAULT_MAX_RUNTIME_SECONDS
 
 
 # ---------------------------------------------------------
@@ -321,6 +329,8 @@ def extract_events_with_gemini(
     source_url: str,
     default_area: str,
     reference_date: date,
+    candidate_models: Optional[list[str]] = None,
+    model_failures: Optional[dict[str, int]] = None,
 ) -> list[ExtractedEvent]:
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
@@ -328,7 +338,7 @@ def extract_events_with_gemini(
 
     client = genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=45000),
+        http_options=types.HttpOptions(timeout=25000),
     )
 
     prompt = f"""
@@ -351,10 +361,12 @@ def extract_events_with_gemini(
 {page_text}
 """
 
-    candidate_models = get_candidate_models()
+    models = candidate_models if candidate_models is not None else get_candidate_models()
+    failures = model_failures if model_failures is not None else {}
     last_error = None
-    for model_name in candidate_models:
-        for attempt in range(3):
+
+    for model_name in list(models):
+        for attempt in range(2):
             try:
                 response = client.models.generate_content(
                     model=model_name,
@@ -369,17 +381,28 @@ def extract_events_with_gemini(
                     return []
 
                 parsed = ExtractedEventList.model_validate_json(response.text)
+                failures[model_name] = 0
                 print(f"  -> 使用モデル: {model_name}", flush=True)
-                time.sleep(2.0)
+                time.sleep(1.0)
                 return parsed.events[:15]
             except Exception as e:
                 last_error = e
                 err_str = str(e)
-                if "503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str:
-                    wait_sec = 5 * (2 ** attempt)
-                    print(f"  [RETRY] {model_name} が混雑中のため {wait_sec}秒 待機して再試行します...", flush=True)
-                    time.sleep(wait_sec)
-                    continue
+                is_transient = any(
+                    k in err_str.upper()
+                    for k in ("503", "429", "UNAVAILABLE", "TIMEOUT", "TIMED OUT", "DEADLINE_EXCEEDED")
+                )
+                if is_transient:
+                    failures[model_name] = failures.get(model_name, 0) + 1
+                    if attempt == 0:
+                        print(f"  [RETRY] {model_name} が混雑/タイムアウトのため 3秒 待機して再試行します...", flush=True)
+                        time.sleep(3)
+                        continue
+                    # 連続して混雑・タイムアウトするモデルはバッチ内で後回しにする
+                    if failures[model_name] >= 2 and model_name in models and len(models) > 1:
+                        models.remove(model_name)
+                        models.append(model_name)
+                        print(f"  [MODEL SHIFT] {model_name} が混雑中のため次回以降の優先度を下げます -> {models}", flush=True)
                 break
 
     raise RuntimeError(f"全候補モデルで抽出に失敗しました: {last_error}")
@@ -645,7 +668,7 @@ def _merge_duplicate_records(primary: dict, secondary: dict) -> dict:
     return merged
 
 
-def deduplicate_records(records: list[dict]) -> list[dict]:
+def deduplicate_records(records: list[dict], strip_internal: bool = True) -> list[dict]:
     """完全ID一致および『同日＋350m以内＋タイトル類似』のクロスソース重複を統合する。"""
     # 1. 品質順（公式ソース優先）に並べてから処理
     ordered = sorted(records, key=_record_quality_key, reverse=True)
@@ -678,6 +701,9 @@ def deduplicate_records(records: list[dict]) -> list[dict]:
             seen_ids[rec_id] = len(kept)
             kept.append(dict(rec))
 
+    if not strip_internal:
+        return kept
+
     # 内部メタキー (_priority 等) を除去して DB カラムのみ返す
     return [{k: v for k, v in r.items() if not k.startswith("_")} for r in kept]
 
@@ -685,7 +711,14 @@ def deduplicate_records(records: list[dict]) -> list[dict]:
 # ---------------------------------------------------------
 # 8. Supabase Upsert / 過去イベントクリーンアップ & バッチメイン実行
 # ---------------------------------------------------------
+_SUPABASE_CLIENT = None
+
+
 def get_supabase_client():
+    global _SUPABASE_CLIENT
+    if _SUPABASE_CLIENT is not None:
+        return _SUPABASE_CLIENT
+
     from supabase import Client, create_client
 
     raw_url = os.environ.get("SUPABASE_URL", "").strip()
@@ -696,10 +729,13 @@ def get_supabase_client():
     # Data API画面からコピーした際に末尾へ /rest/v1 が付いている場合は自動除去
     supabase_url = re.sub(r"/rest/v1/?$", "", raw_url).rstrip("/")
     client: Client = create_client(supabase_url, supabase_key)
+    _SUPABASE_CLIENT = client
     return client
 
 
 def upsert_to_supabase(records: list[dict]) -> int:
+    if not records:
+        return 0
     supabase = get_supabase_client()
     res = supabase.table("events").upsert(records, on_conflict="id").execute()
     return len(res.data) if res.data else 0
@@ -725,26 +761,43 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
 
     today = get_jst_today()
     refresh_days = get_cache_refresh_days()
+    max_runtime_sec = get_max_runtime_seconds()
+    started_at = time.monotonic()
     crawl_state = load_crawl_state()
+    candidate_models = get_candidate_models()
+    model_failures: dict[str, int] = {}
 
     print(
         f"=== ちかイベ 自動収集バッチ開始 (基準日[JST]: {today.isoformat()}, "
-        f"対象: {len(targets)}サイト, dry_run={dry_run}, force={force}, refresh_days={refresh_days}) ==="
+        f"対象: {len(targets)}サイト, dry_run={dry_run}, force={force}, "
+        f"refresh_days={refresh_days}, max_runtime={max_runtime_sec}s) ==="
     )
 
     all_db_records: list[dict] = []
+    seen_records_by_id: dict[str, dict] = {}
+    total_upserted = 0
     error_count = 0
     cache_skipped_count = 0
-    state_updated = False
+    stopped_by_time_budget = False
 
     for idx, target in enumerate(targets, start=1):
+        elapsed = time.monotonic() - started_at
+        if elapsed >= max_runtime_sec:
+            stopped_by_time_budget = True
+            print(
+                f"\n[TIME BUDGET] 経過時間 {int(elapsed)}秒 が上限 ({max_runtime_sec}秒) に達したため安全に中断します。"
+                f" 処理済みサイトは保存済みで、残りは次回実行で自動継続されます。",
+                flush=True,
+            )
+            break
+
         source_name = target["source_name"]
         url = target["url"]
         default_area = target["default_area"]
         area_group = target.get("area_group", "")
         priority = int(target.get("priority", 2))
 
-        print(f"\n[{idx}/{len(targets)}] ページ取得中: {source_name} ({area_group}) - {url}")
+        print(f"\n[{idx}/{len(targets)}] ページ取得中: {source_name} ({area_group}) - {url} (経過 {int(elapsed)}s)")
         try:
             cleaned_text = fetch_and_clean_html(url, content_selector=target.get("content_selector"))
             print(f"  -> 本文抽出完了 ({len(cleaned_text)} 文字)")
@@ -766,6 +819,8 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
                 source_url=url,
                 default_area=default_area,
                 reference_date=today,
+                candidate_models=candidate_models,
+                model_failures=model_failures,
             )
             print(f"  -> {len(extracted_list)} 件のイベント候補を抽出")
         except Exception as e:
@@ -773,16 +828,8 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
             error_count += 1
             continue
 
-        # 1件以上抽出できた場合のみ差分キャッシュを更新（0件時は次回も再試行する）
-        if extracted_list:
-            crawl_state[url] = {
-                "source_name": source_name,
-                "content_hash": content_hash,
-                "last_crawled_date": today.isoformat(),
-            }
-            state_updated = True
-
         print("  -> バリデーション＆ジオコーディング中...")
+        site_records: list[dict] = []
         for ev in extracted_list:
             normalized = validate_and_normalize_event(ev, url, default_area, today)
             if not normalized:
@@ -808,6 +855,7 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
                 "updated_at": datetime.now(timezone.utc).isoformat(),
                 "_priority": priority,
             }
+            site_records.append(record)
             all_db_records.append(record)
             date_label = (
                 f"{normalized['start_date']}〜{normalized['end_date']}"
@@ -816,10 +864,43 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
             )
             print(f"  [OK] {date_label} | {normalized['title']} -> ({lat}, {lng})")
 
+        # サイト単位で重複統合し、即時 Upsert ＆ 差分キャッシュ保存（途中終了でも成果を失わない）
+        if site_records and not dry_run:
+            combined_deduped = deduplicate_records(
+                list(seen_records_by_id.values()) + site_records,
+                strip_internal=False,
+            )
+            to_upsert = []
+            for rec in combined_deduped:
+                prev = seen_records_by_id.get(rec["id"])
+                if prev != rec:
+                    to_upsert.append({k: v for k, v in rec.items() if not k.startswith("_")})
+                    seen_records_by_id[rec["id"]] = rec
+            if to_upsert:
+                try:
+                    saved_n = upsert_to_supabase(to_upsert)
+                    total_upserted += saved_n
+                    print(f"  [SAVED] Supabase へ {saved_n} 件を即時 Upsert しました（累計 {total_upserted} 件）", flush=True)
+                except Exception as e:
+                    print(f"  [ERROR] Supabase Upsert 失敗: {e}", flush=True)
+                    error_count += 1
+                    continue
+
+        # 1件以上抽出・保存できた場合のみ差分キャッシュを即時保存
+        if extracted_list and not dry_run:
+            crawl_state[url] = {
+                "source_name": source_name,
+                "content_hash": content_hash,
+                "last_crawled_date": today.isoformat(),
+            }
+            save_crawl_state(crawl_state)
+
     deduped_records = deduplicate_records(all_db_records)
+    total_elapsed = int(time.monotonic() - started_at)
     print(
-        f"\n=== 収集完了: 抽出 {len(all_db_records)} 件 -> 重複統合後 {len(deduped_records)} 件 "
-        f"(キャッシュスキップ: {cache_skipped_count}サイト, エラー: {error_count}サイト) ==="
+        f"\n=== 収集完了 (所要 {total_elapsed}秒): 抽出 {len(all_db_records)} 件 -> 重複統合後 {len(deduped_records)} 件 "
+        f"(Upsert累計: {total_upserted}件, キャッシュスキップ: {cache_skipped_count}サイト, エラー: {error_count}サイト, "
+        f"時間中断: {stopped_by_time_budget}) ==="
     )
 
     if dry_run:
@@ -830,16 +911,6 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
         if not deduped_records and error_count == len(targets):
             sys.exit(1)
         return
-
-    if deduped_records:
-        inserted_count = upsert_to_supabase(deduped_records)
-        print(f"[SUCCESS] Supabase `events` テーブルへ {inserted_count} 件を Upsert しました！")
-    else:
-        print("新規・更新対象のイベントが0件のため Upsert をスキップします。")
-
-    if state_updated:
-        save_crawl_state(crawl_state)
-        print(f"[CACHE] 差分キャッシュを更新しました ({CRAWL_STATE_FILE.name})")
 
     try:
         deleted_count = cleanup_past_events(today)
