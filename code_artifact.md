@@ -1,0 +1,205 @@
+# 「ちかイベ」システム仕様書 ＆ AI開発引継ぎドキュメント
+
+本ドキュメントは、自宅（任意の起点）からの距離と開催日を軸にローカルイベントを検索できるWebアプリ **「ちかイベ」** の現行仕様、アーキテクチャ、および今後の改修タスクをまとめたものである。VS Code 上の AI エージェントがコンテキストとして参照し、そのまま機能追加・改善に着手できる形式で記述している。
+
+---
+
+## 1. プロジェクト概要
+
+* **アプリ名:** ちかイベ（Chika-Ibe）
+* **コンセプト:** 指定した日付に、自宅（設定した起点）から無理なく行けるローカルイベントを距離順・条件別に素早く探せるWebアプリ
+* **現在の対象エリア:** 千葉県流山市・柏市・松戸市・埼玉県三郷市周辺（設定により任意エリアへ拡張可能）
+* **運用方針:** すべてクラウド上の無料枠（GitHub + Supabase + 国土地理院API + Gemini API）で自動稼働・公開する構成
+
+---
+
+## 2. システムアーキテクチャ ＆ 技術スタック
+
+| レイヤー | 採用技術・サービス | 役割・備考 |
+| :--- | :--- | :--- |
+| **フロントエンド** | 単一HTML (`index.html`) / Vanilla JS / Tailwind CSS (CDN) | モバイルファーストの検索UI・フィルター・ソート・詳細モーダル |
+| **地図表示** | Leaflet.js + OpenStreetMap | リスト表示／マップ表示の切替、自宅ピン＆会場ピン表示 |
+| **ジオコーディング** | 国土地理院 住所検索API | APIキー不要・無料で住所・駅名から緯度経度を取得（フロント＆バッチ双方で使用） |
+| **データベース** | Supabase (PostgreSQL + PostGIS) | イベントデータ永続化、空間インデックス（GIST）＋RPCによる高速距離検索 |
+| **データ自動収集** | Python 3 (`event_crawler.py`) + BeautifulSoup4 + Pydantic | 対象Webサイトの取得・クリーニング・ジオコーディング・DB Upsert |
+| **情報構造化AI** | Gemini API (`google-genai` SDK / Structured Outputs) | 非構造化HTMLテキストからDBスキーマ準拠のJSONイベント一覧を抽出 |
+| **定期実行基盤** | GitHub Actions (`.github/workflows/crawl_events.yml`) | 毎日 JST 06:00 (`0 21 * * *` UTC) および手動実行 (`workflow_dispatch`) |
+| **ホスティング** | GitHub Pages | `main` ブランチのルートから `index.html` を公開 |
+
+---
+
+## 3. リポジトリ構成
+
+リポジトリ名: `chika-ibe`（Public）
+
+```text
+chika-ibe/
+├── index.html                           # フロントエンド本体（単一HTMLファイル）
+├── event_crawler.py                     # イベント自動収集・LLM構造化・Supabase登録バッチ
+├── requirements.txt                     # Python依存パッケージ一覧
+├── .github/
+│   └── workflows/
+│       └── crawl_events.yml             # GitHub Actions 定期実行ワークフロー（JSON互換1行形式）
+└── SPEC.md                              # 本仕様書（任意で配置）
+```
+
+### 環境変数・シークレット設定
+
+* **GitHub Repository Secrets（Actions用）**
+  * `GEMINI_API_KEY`: Google AI Studio で発行したAPIキー
+  * `SUPABASE_URL`: Supabase Project URL（`https://dltmgnmdzyrmvdrntjjt.supabase.co` ※末尾に `/rest/v1` が混入しても `event_crawler.py` 側で自動除去）
+  * `SUPABASE_SERVICE_ROLE_KEY`: Supabase の **Secret key (`sb_secret_...`)**
+* **フロントエンド接続設定（`index.html` 内）**
+  * `DEFAULT_SUPABASE_URL`: Project URL を記述
+  * `DEFAULT_SUPABASE_ANON_KEY`: Supabase の **Publishable key (`sb_publishable_...`)** を記述（`sb_secret_...` は絶対に記述しない）
+  * ブラウザの `localStorage`（キー: `chika_ibe_supabase_config_v1`）による上書き設定および、未設定時の内蔵デモデータフォールバックに対応
+
+---
+
+## 4. データベース設計（Supabase / PostgreSQL + PostGIS）
+
+### 4-1. テーブル定義 (`public.events`)
+
+```sql
+create extension if not exists postgis;
+
+create table if not exists public.events (
+  id text primary key,                        -- 決定論的ハッシュID: evt_{YYYYMMDD}_{sha256[:12]}
+  title text not null,                        -- イベント名
+  start_date date not null,                   -- 開催開始日 (YYYY-MM-DD)
+  end_date date not null,                     -- 開催終了日 (YYYY-MM-DD)
+  start_time text,                            -- 開始時刻 (HH:MM)
+  end_time text,                              -- 終了時刻 (HH:MM)
+  venue_name text not null,                   -- 会場・施設名
+  address text not null,                      -- 住所
+  lat double precision not null,              -- 緯度
+  lng double precision not null,              -- 経度
+  location geography(Point, 4326) generated always as (
+    st_setsrid(st_makepoint(lng, lat), 4326)::geography
+  ) stored,                                   -- PostGIS空間カラム（lat/lngから自動生成）
+  categories text[] default '{}',             -- カテゴリ配列
+  tags text[] default '{}',                   -- こだわり条件タグ配列
+  weather_policy text,                        -- 雨天時対応
+  summary text,                               -- 概要テキスト
+  source_url text,                            -- 情報元・詳細ページURL
+  updated_at timestamptz default now()        -- 最終更新日時
+);
+
+create index if not exists events_location_idx on public.events using gist (location);
+create index if not exists events_date_idx on public.events (start_date, end_date);
+```
+
+### 4-2. 権限（RLS & GRANT）
+
+* RLS有効化済み（`select` を全公開ポリシーで許可）
+* 以下の権限を付与済み:
+  ```sql
+  grant usage on schema public to anon, authenticated, service_role;
+  grant select on table public.events to anon, authenticated;
+  grant all privileges on table public.events to service_role;
+  grant execute on function public.search_nearby_events to anon, authenticated, service_role;
+  ```
+
+### 4-3. 距離検索RPC関数 (`search_nearby_events`)
+
+* **引数:** `user_lat`, `user_lng`, `target_date`, `max_distance_km` (default 30.0), `filter_categories` (text[]), `filter_tags` (text[])
+* **抽出条件:**
+  * `target_date between e.start_date and e.end_date`（期間イベント対応）
+  * `st_dwithin(e.location, user_point, max_distance_km * 1000.0)`
+  * カテゴリはOR一致 (`&&`)、タグはAND一致 (`@>`)
+* **ソート順:** `distance_km asc, e.start_time asc`
+
+---
+
+## 5. フロントエンド仕様 (`index.html`)
+
+### 5-1. 実装済み機能
+1. **起点（自宅）設定:**
+   * 国土地理院APIによる住所・郵便番号・駅名検索
+   * ブラウザ Geolocation API による現在地取得
+   * エリアプリセット選択（南流山、おおたかの森、柏、松戸、三郷中央）
+   * 緯度・経度のカスタム手入力
+   * `localStorage` (`chika_ibe_origin_v1`) へ永続化
+2. **検索・絞り込み機能:**
+   * 開催日指定（日付ピッカー、および「今日」「明日」「12/12(土)」「12/13(日)」「すべての日程」のワンタップボタン）
+   * キーワード検索（クライアント側フィルタリング）
+   * 距離範囲フィルター（指定なし / 3km以内 / 10km以内 / 25km以内）
+   * カテゴリ選択（下記マスタ準拠）
+   * こだわり条件タグ（複数選択AND検索）
+3. **並び替え:**
+   * 自宅から近い順（デフォルト） / 開始時間が早い順 / 終了時間が近い順
+4. **表示切替 ＆ 詳細モーダル:**
+   * リスト表示（カード形式・直線距離と自転車/車移動時間目安を表示）
+   * マップ表示（Leaflet.js 上に自宅ピンと連番イベントピンを描画）
+   * 詳細モーダル（Googleマップ経路案内リンク、公式サイトリンク、雨天対応・概要表示）
+
+### 5-2. カテゴリ・タグ定義（フロント・クローラー共通マスタ）
+
+* **カテゴリ (`CategoryType`):**
+  * `マルシェ・フリマ`
+  * `お祭り・季節イベント`
+  * `体験・ワークショップ`
+  * `音楽・ステージ`
+  * `商業施設イベント`
+* **こだわり条件タグ (`TagType`):**
+  * `子ども向け`
+  * `入場無料`
+  * `駐車場あり`
+  * `屋内・雨天OK`
+  * `予約不要`
+
+---
+
+## 6. 自動収集バッチ仕様 (`event_crawler.py`)
+
+### 6-1. 処理パイプライン
+1. **HTML取得＆クリーニング (`fetch_and_clean_html`):**
+   * `requests` + `BeautifulSoup4` で不要タグ（`script`, `style`, `nav`, `footer`, `header`, `aside` 等）を除去し、最大8,000文字の本文テキストを抽出。
+2. **Gemini API 構造化抽出 (`extract_events_with_gemini`):**
+   * `google-genai` SDK の Structured Outputs (`response_schema=ExtractedEventList`) を使用。
+   * 混雑エラー（`503 UNAVAILABLE` / `429`）発生時は指数バックオフ（5秒→10秒→20秒）でリトライし、以下の順でモデルをフォールバック:
+     1. `gemini-3.8-flash`
+     2. `gemini-3.5-flash`
+     3. `gemini-3.5-flash-lite`
+   * 1サイトあたり最大15件を抽出。
+3. **ジオコーディング (`geocode_with_gsi`):**
+   * 住所 → `デフォルトエリア + 会場名` → `デフォルトエリア` の優先順で国土地理院APIへ問い合わせ。
+   * 同一バッチ内で `_GEOCODE_CACHE` により重複リクエストを削減。
+4. **重複排除 ＆ Upsert (`upsert_to_supabase`):**
+   * `evt_{YYYYMMDD}_{sha256(start_date + title + venue_name)[:12]}` で決定論的IDを生成し、`on_conflict="id"` で Supabase へ Upsert。
+   * `--dry-run` オプション指定時はDB書き込みをスキップしJSON出力のみ実行。
+
+### 6-2. 現在の巡回対象 (`CRAWL_TARGETS`)
+* 流山おおたかの森S・C・イベント一覧 (`https://www.otakanomori-sc.com/event/`)
+* 号外NET 流山市・野田市（イベント） (`https://nagareyama-noda.goguynet.jp/category/cat_event/`)
+* 柏市観光協会・イベント一覧 (`https://www.kankou-kashiwa.jp/event/`)
+* 松戸市・公式イベントカレンダー (`https://www.city.matsudo.chiba.jp/event/calendar/calendar.html`)
+
+*(※流山市公式イベントカレンダー `city.nagareyama.chiba.jp/event_calendar.html` はクライアント側JSによる動的描画のため、`requests` 単独では本文取得不可として上記2サイトへ切替済み)*
+
+---
+
+## 7. 既知の課題 ＆ 今後の改修タスク（VS Code AI向けバックログ）
+
+ここから先の実装・改善として、優先度の高いタスクを以下に記載する。
+
+### 優先度：高（実用性・精度向上）
+1. **フロントエンド初期日付の動的化 (`index.html`):**
+   * 現在、`state.date` と `#datePicker` の初期値がデモ用の固定日付（`2026-12-12`）になっており、プリセットボタンにも `12/12(土)` / `12/13(日)` がハードコードされている。
+   * **改修案:** 初期値を「今日」または「今週末（直近の土曜日）」に動的生成し、プリセットボタンも「今日」「明日」「今週土曜」「今週日曜」「すべての日程」を自動計算して表示する。
+2. **期間イベントの日付表示対応 (`index.html`):**
+   * `start_date` と `end_date` が異なる期間開催イベント（イルミネーション、クリスマスマーケット等）について、カードおよび詳細モーダルで `2026/11/20 〜 2026/12/25` のように期間表記にする（現在は `evt.date` の単日表示のみ）。
+3. **個別詳細ページURL（`detail_url`）の抽出精度向上 (`event_crawler.py`):**
+   * 現在の `fetch_and_clean_html` は `get_text()` でテキストのみ抜き出しているため、イベント毎の個別詳細URL（`<a href="...">`）が欠落し、すべて一覧ページURLになりやすい。
+   * **改修案:** テキスト抽出時に `[リンクテキスト](絶対URL)` 形式で `a` タグのURLを残してLLMに渡すことで、正確な `detail_url` を抽出できるようにする。
+4. **過去イベントの自動クリーンアップ (`event_crawler.py` / Supabase):**
+   * 開催終了日（`end_date`）が過去（例：昨日以前）になったレコードをDBから自動削除する処理、またはフロントエンドの「すべての日程」検索時に `end_date >= today` でフィルタリングする処理を追加する。
+
+### 優先度：中（データ拡充・UX強化）
+5. **JS動的描画サイト（流山市公式カレンダー等）への対応:**
+   * 必要に応じて Playwright（Headless Chromium）を導入するか、流山市が公開している「イベント一覧オープンデータ（CSV）」の自動取得パーサーを追加する。
+6. **PWA化 ＆ お気に入り機能 (`index.html`):**
+   * `manifest.json`・アイコン追加によるスマホホーム画面インストール体験の向上。
+   * `localStorage` を使った「気になるイベントのお気に入り（ブックマーク）保存」と「お気に入りのみ表示」フィルターの追加。
+7. **フロントエンドのビルド構成への移行（任意）:**
+   * 機能が複雑化してきた場合、単一 `index.html` から Vite + React + TypeScript 構成へ分割・移行する。
