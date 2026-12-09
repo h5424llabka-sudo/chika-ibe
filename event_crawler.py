@@ -241,7 +241,40 @@ def _annotate_links_in_soup(soup: BeautifulSoup, base_url: str) -> None:
             a_tag.replace_with(f" [{link_text}]({abs_url}) ")
 
 
-def fetch_and_clean_html(url: str, max_chars: int = 12000) -> str:
+MAIN_CONTENT_SELECTORS = [
+    "main",
+    '[role="main"]',
+    ".mainCenter",
+    "#main",
+    "#main-content",
+    "#contents",
+    "#content",
+    ".l-main",
+    ".p-main",
+    ".main",
+]
+
+
+def _select_main_content_node(soup: BeautifulSoup, content_selector: Optional[str] = None):
+    """ページ内のナビ・全国エリアメニュー等を除外し、本文コンテナ要素を優先選択する。"""
+    if content_selector:
+        explicit = soup.select_one(content_selector)
+        if explicit is not None and len(explicit.get_text(" ", strip=True)) >= 150:
+            return explicit
+
+    for selector in MAIN_CONTENT_SELECTORS:
+        node = soup.select_one(selector)
+        if node is not None and len(node.get_text(" ", strip=True)) >= 400:
+            return node
+
+    return soup.body or soup
+
+
+def fetch_and_clean_html(
+    url: str,
+    max_chars: int = 16000,
+    content_selector: Optional[str] = None,
+) -> str:
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     }
@@ -254,18 +287,11 @@ def fetch_and_clean_html(url: str, max_chars: int = 12000) -> str:
     for tag in soup(["script", "style", "noscript", "iframe", "svg", "nav", "footer", "header", "aside"]):
         tag.decompose()
 
-    _annotate_links_in_soup(soup, url)
+    # 本文コンテナを先に特定してからリンク展開することで、先頭の巨大メニュー等による切り落としを防ぐ
+    content_node = _select_main_content_node(soup, content_selector=content_selector)
+    _annotate_links_in_soup(content_node, url)
 
-    # mainタグに十分な本文があれば優先し、短すぎる場合はbody全体を使う
-    main_area = soup.find("main")
-    if main_area:
-        main_lines = [line.strip() for line in main_area.get_text(separator="\n").splitlines() if line.strip()]
-        main_text = "\n".join(main_lines)
-        if len(main_text) >= 500:
-            return main_text[:max_chars]
-
-    body_area = soup.body or soup
-    lines = [line.strip() for line in body_area.get_text(separator="\n").splitlines() if line.strip()]
+    lines = [line.strip() for line in content_node.get_text(separator="\n").splitlines() if line.strip()]
     cleaned = "\n".join(lines)
     return cleaned[:max_chars]
 
@@ -720,7 +746,7 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
 
         print(f"\n[{idx}/{len(targets)}] ページ取得中: {source_name} ({area_group}) - {url}")
         try:
-            cleaned_text = fetch_and_clean_html(url)
+            cleaned_text = fetch_and_clean_html(url, content_selector=target.get("content_selector"))
             print(f"  -> 本文抽出完了 ({len(cleaned_text)} 文字)")
         except Exception as e:
             print(f"  [ERROR] ページ取得失敗のためスキップ: {e}")
@@ -747,13 +773,14 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
             error_count += 1
             continue
 
-        # 抽出成功時のみ差分キャッシュを更新
-        crawl_state[url] = {
-            "source_name": source_name,
-            "content_hash": content_hash,
-            "last_crawled_date": today.isoformat(),
-        }
-        state_updated = True
+        # 1件以上抽出できた場合のみ差分キャッシュを更新（0件時は次回も再試行する）
+        if extracted_list:
+            crawl_state[url] = {
+                "source_name": source_name,
+                "content_hash": content_hash,
+                "last_crawled_date": today.isoformat(),
+            }
+            state_updated = True
 
         print("  -> バリデーション＆ジオコーディング中...")
         for ev in extracted_list:
