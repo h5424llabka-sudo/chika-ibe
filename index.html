@@ -295,7 +295,7 @@
       <!-- ローディングスケルトン（Supabase検索中に表示） -->
       <div id="loadingSkeleton" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden animate-pulse">
-          <div class="h-20 bg-slate-200"></div>
+          <div class="h-28 bg-slate-200"></div>
           <div class="p-4 sm:p-5 space-y-3">
             <div class="h-5 w-4/5 bg-slate-200 rounded"></div>
             <div class="h-4 w-3/5 bg-slate-100 rounded"></div>
@@ -304,7 +304,7 @@
           </div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden animate-pulse hidden md:block">
-          <div class="h-20 bg-slate-200"></div>
+          <div class="h-28 bg-slate-200"></div>
           <div class="p-4 sm:p-5 space-y-3">
             <div class="h-5 w-4/5 bg-slate-200 rounded"></div>
             <div class="h-4 w-3/5 bg-slate-100 rounded"></div>
@@ -313,7 +313,7 @@
           </div>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden animate-pulse hidden lg:block">
-          <div class="h-20 bg-slate-200"></div>
+          <div class="h-28 bg-slate-200"></div>
           <div class="p-4 sm:p-5 space-y-3">
             <div class="h-5 w-4/5 bg-slate-200 rounded"></div>
             <div class="h-4 w-3/5 bg-slate-100 rounded"></div>
@@ -473,26 +473,37 @@
   <div id="detailModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
     <div class="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
       <!-- カテゴリ別ビジュアルバナー -->
-      <div id="modalHeroBanner" class="relative h-16 px-5 flex items-center justify-between gap-2 shrink-0 overflow-hidden" style="background:linear-gradient(135deg,#6366f1 0%,#4338ca 100%);">
-        <div class="pointer-events-none absolute -right-4 -top-6 w-28 h-28 rounded-full bg-white/15"></div>
-        <div id="modalHeroIcon" class="pointer-events-none absolute right-14 top-1/2 -translate-y-1/2 text-white/25"></div>
-        <span id="modalCategoryBadge" class="relative z-10 px-2.5 py-1 rounded-lg text-xs font-bold bg-white/90 text-slate-800 shadow-2xs backdrop-blur-xs">カテゴリ</span>
-        <div class="relative z-10 flex items-center gap-1.5">
-          <button id="modalShareBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-white/40 bg-white/90 text-slate-700 hover:bg-white transition shadow-2xs" title="このイベントを共有">
-            <span>共有</span>
-          </button>
-          <button id="modalFavBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-white/40 bg-white/90 text-slate-700 hover:bg-white transition shadow-2xs" aria-pressed="false" title="お気に入りに保存">
-            <svg id="modalFavIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
-            </svg>
-            <span id="modalFavLabel">保存</span>
-          </button>
-          <button id="modalHideBtn" type="button" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-medium border border-white/40 bg-white/85 text-slate-600 hover:bg-white transition shadow-2xs" title="このイベントを一覧から非表示にする">
-            <span>非表示</span>
-          </button>
-          <button id="closeDetailModalBtn" type="button" class="text-white/90 hover:text-white bg-black/15 hover:bg-black/25 p-1 rounded-lg transition">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
-          </button>
+      <div id="modalHeroBanner" class="relative px-5 py-3.5 shrink-0 overflow-hidden space-y-2.5" style="background:linear-gradient(135deg,#818cf8 0%,#6366f1 50%,#4f46e5 100%);">
+        <div class="pointer-events-none absolute -right-6 -bottom-8 w-32 h-32 rounded-full bg-white/15"></div>
+        <div id="modalHeroBgIcon" class="pointer-events-none absolute -right-2 -bottom-2 text-white/15"></div>
+
+        <div class="relative z-10 flex items-center justify-between gap-2">
+          <span id="modalCategoryBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white text-indigo-700 shadow-xs">
+            <span id="modalCategoryDot" class="w-2 h-2 rounded-full shrink-0" style="background:#4f46e5;"></span>
+            <span id="modalCategoryText">カテゴリ</span>
+          </span>
+          <div class="flex items-center gap-1.5">
+            <button id="modalShareBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-white/40 bg-white/90 text-slate-700 hover:bg-white transition shadow-2xs" title="このイベントを共有">
+              <span>共有</span>
+            </button>
+            <button id="modalFavBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-white/40 bg-white/90 text-slate-700 hover:bg-white transition shadow-2xs" aria-pressed="false" title="お気に入りに保存">
+              <svg id="modalFavIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
+              </svg>
+              <span id="modalFavLabel">保存</span>
+            </button>
+            <button id="modalHideBtn" type="button" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-medium border border-white/40 bg-white/85 text-slate-600 hover:bg-white transition shadow-2xs" title="このイベントを一覧から非表示にする">
+              <span>非表示</span>
+            </button>
+            <button id="closeDetailModalBtn" type="button" class="text-white/90 hover:text-white bg-black/15 hover:bg-black/25 p-1 rounded-lg transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="relative z-10 flex items-center gap-3">
+          <div id="modalHeroIcon" class="w-11 h-11 rounded-2xl bg-white/25 border border-white/40 backdrop-blur-xs flex items-center justify-center text-white shadow-xs shrink-0"></div>
+          <div id="modalHeroSubtitle" class="text-xs font-extrabold text-white tracking-wide drop-shadow-2xs">地域イベント</div>
         </div>
       </div>
 
@@ -1923,62 +1934,116 @@
     // ---------------------------------------------------------
     // 7. UIレンダリング（カテゴリ別ビジュアルヘッダー / カード一覧 / 地図）
     // ---------------------------------------------------------
-    function getCategoryVisual(category, title = '') {
-      const text = `${category || ''} ${title || ''}`;
-      // イルミネーション・ライトアップ・花火など夜景系は専用ナイトグラデーション
-      if (/イルミネーション|ライトアップ|花火|キャンドル|ナイト|夜景/.test(text)) {
-        return {
-          gradient: 'linear-gradient(135deg, #1e1b4b 0%, #3730a3 55%, #7c3aed 100%)',
-          subtitle: 'イルミネーション・ナイト',
-          svg: '<svg class="w-12 h-12" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 6l2.8 8.2L35 17l-8.2 2.8L24 28l-2.8-8.2L13 17l8.2-2.8L24 6z"/><path d="M36 28l1.6 4.4L42 34l-4.4 1.6L36 40l-1.6-4.4L30 34l4.4-1.6L36 28z"/><circle cx="13" cy="34" r="2.2" fill="currentColor"/></svg>'
-        };
-      }
-      if (/クリスマス|サンタ|ツリー/.test(text)) {
-        return {
-          gradient: 'linear-gradient(135deg, #0f766e 0%, #059669 55%, #e11d48 100%)',
-          subtitle: 'クリスマス・季節イベント',
-          svg: '<svg class="w-12 h-12" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 7l-10 13h5l-8 12h26l-8-12h5L24 7z"/><path d="M24 32v9M19 41h10"/></svg>'
-        };
-      }
+    function buildVisualIcon(paths, sizeClass = 'w-8 h-8') {
+      return `<svg class="${sizeClass}" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">${paths}</svg>`;
+    }
+
+    // カテゴリごとに色とモチーフを1対1で統一（タイトルによる色ブレなし）
+    function getCategoryVisual(category) {
       if (category === 'マルシェ・フリマ') {
+        const paths = `
+          <path d="M9 10h30l4 9H5l4-9z" fill="currentColor"/>
+          <path d="M5 19a4.75 4.75 0 0 0 9.5 0 4.75 4.75 0 0 0 9.5 0 4.75 4.75 0 0 0 9.5 0 4.75 4.75 0 0 0 9.5 0" fill="currentColor" fill-opacity="0.85"/>
+          <rect x="9" y="24" width="30" height="15" rx="2" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="2.6"/>
+          <rect x="19" y="29" width="10" height="10" rx="1.5" fill="currentColor"/>
+          <path d="M6 39h36" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        `;
         return {
-          gradient: 'linear-gradient(135deg, #f59e0b 0%, #f97316 60%, #fb7185 100%)',
-          subtitle: 'マルシェ・フード・市',
-          svg: '<svg class="w-12 h-12" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 19l4-9h24l4 9"/><path d="M8 19a4 4 0 0 0 8 0 4 4 0 0 0 8 0 4 4 0 0 0 8 0 4 4 0 0 0 8 0"/><path d="M12 23v15h24V23"/><path d="M20 38v-9h8v9"/></svg>'
+          gradient: 'linear-gradient(135deg, #fb923c 0%, #f97316 50%, #ea580c 100%)',
+          accent: '#ea580c',
+          badgeTextClass: 'text-orange-700',
+          subtitle: 'マルシェ・グルメ・市',
+          iconSvg: buildVisualIcon(paths, 'w-8 h-8'),
+          bgSvg: buildVisualIcon(paths, 'w-20 h-20')
         };
       }
       if (category === 'お祭り・季節イベント') {
+        const paths = `
+          <path d="M19 7h10M24 7v4" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+          <rect x="18" y="10" width="12" height="4" rx="1.5" fill="currentColor"/>
+          <rect x="13" y="14" width="22" height="20" rx="9" fill="currentColor" fill-opacity="0.92"/>
+          <path d="M14 20h20M14 28h20" stroke="#e11d48" stroke-width="2.2" stroke-opacity="0.7"/>
+          <rect x="18" y="34" width="12" height="4" rx="1.5" fill="currentColor"/>
+          <path d="M24 38v5M21 41l3 2 3-2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M39 10l1.4 3.4L44 15l-3.6 1.6L39 20l-1.4-3.4L34 15l3.6-1.6L39 10z" fill="currentColor"/>
+          <circle cx="9" cy="14" r="2.2" fill="currentColor"/>
+        `;
         return {
-          gradient: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 55%, #fb923c 100%)',
+          gradient: 'linear-gradient(135deg, #fb7185 0%, #f43f5e 50%, #e11d48 100%)',
+          accent: '#e11d48',
+          badgeTextClass: 'text-rose-700',
           subtitle: 'お祭り・季節の催し',
-          svg: '<svg class="w-12 h-12" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="13" width="20" height="22" rx="9"/><path d="M19 9h10M19 39h10M14 24h20M24 13v22"/></svg>'
+          iconSvg: buildVisualIcon(paths, 'w-8 h-8'),
+          bgSvg: buildVisualIcon(paths, 'w-20 h-20')
         };
       }
       if (category === '体験・ワークショップ') {
+        // 一目でわかる「定規＋えんぴつ（工作・ものづくり）」アイコン
+        const paths = `
+          <g transform="rotate(-45 24 24)">
+            <rect x="19" y="6" width="10" height="36" rx="2.5" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="2.4"/>
+            <path d="M19 13h4.5M19 19h3M19 25h4.5M19 31h3M19 37h4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </g>
+          <g transform="rotate(45 24 24)">
+            <rect x="19.5" y="7" width="9" height="6" rx="2" fill="currentColor" fill-opacity="0.75"/>
+            <rect x="19.5" y="14" width="9" height="19" rx="1" fill="currentColor"/>
+            <polygon points="19.5,33.5 28.5,33.5 24,42.5" fill="currentColor"/>
+            <path d="M22.5 39.5h3" stroke="#059669" stroke-width="1.8" stroke-linecap="round"/>
+          </g>
+          <path d="M39 30l1.2 2.8L43 34l-2.8 1.2L39 38l-1.2-2.8L35 34l2.8-1.2L39 30z" fill="currentColor"/>
+        `;
         return {
-          gradient: 'linear-gradient(135deg, #10b981 0%, #0d9488 55%, #06b6d4 100%)',
-          subtitle: '体験・ワークショップ',
-          svg: '<svg class="w-12 h-12" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="14"/><circle cx="18" cy="20" r="2" fill="currentColor"/><circle cx="25" cy="17" r="2" fill="currentColor"/><circle cx="30" cy="22" r="2" fill="currentColor"/><path d="M27 32a4 4 0 0 1 4-4h3"/></svg>'
+          gradient: 'linear-gradient(135deg, #34d399 0%, #10b981 50%, #059669 100%)',
+          accent: '#059669',
+          badgeTextClass: 'text-emerald-700',
+          subtitle: '工作・体験ワークショップ',
+          iconSvg: buildVisualIcon(paths, 'w-8 h-8'),
+          bgSvg: buildVisualIcon(paths, 'w-20 h-20')
         };
       }
       if (category === '音楽・ステージ') {
+        const paths = `
+          <path d="M19 33V13l19-4v20" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M19 19l19-4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <ellipse cx="14.5" cy="34" rx="5.5" ry="4.5" fill="currentColor"/>
+          <ellipse cx="33.5" cy="30" rx="5.5" ry="4.5" fill="currentColor"/>
+          <path d="M10 11l1.2 2.8L14 15l-2.8 1.2L10 19l-1.2-2.8L6 15l2.8-1.2L10 11z" fill="currentColor"/>
+        `;
         return {
-          gradient: 'linear-gradient(135deg, #6366f1 0%, #7c3aed 55%, #a855f7 100%)',
+          gradient: 'linear-gradient(135deg, #a78bfa 0%, #8b5cf6 50%, #7c3aed 100%)',
+          accent: '#7c3aed',
+          badgeTextClass: 'text-violet-700',
           subtitle: '音楽・ライブ・ステージ',
-          svg: '<svg class="w-12 h-12" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 34V14l18-4v20"/><circle cx="15" cy="34" r="4"/><circle cx="33" cy="30" r="4"/></svg>'
+          iconSvg: buildVisualIcon(paths, 'w-8 h-8'),
+          bgSvg: buildVisualIcon(paths, 'w-20 h-20')
         };
       }
       if (category === '商業施設イベント') {
+        const paths = `
+          <path d="M17 17v-3.5a7 7 0 0 1 14 0V17" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+          <path d="M10 17h28l-2.5 22a2.5 2.5 0 0 1-2.5 2H15a2.5 2.5 0 0 1-2.5-2L10 17z" fill="currentColor" fill-opacity="0.92"/>
+          <path d="M24 23l1.7 3.8L29.5 28.5l-3.8 1.7L24 34l-1.7-3.8L18.5 28.5l3.8-1.7L24 23z" fill="#2563eb"/>
+        `;
         return {
-          gradient: 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 60%, #4f46e5 100%)',
-          subtitle: '商業施設・ショッピング',
-          svg: '<svg class="w-12 h-12" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 18h26l-2 21H13l-2-21z"/><path d="M18 18v-3a6 6 0 0 1 12 0v3"/></svg>'
+          gradient: 'linear-gradient(135deg, #38bdf8 0%, #0ea5e9 45%, #2563eb 100%)',
+          accent: '#2563eb',
+          badgeTextClass: 'text-blue-700',
+          subtitle: 'ショッピング・商業施設',
+          iconSvg: buildVisualIcon(paths, 'w-8 h-8'),
+          bgSvg: buildVisualIcon(paths, 'w-20 h-20')
         };
       }
+      const fallbackPaths = `
+        <path d="M24 7c-7.5 0-13 5.5-13 13 0 9.5 13 21 13 21s13-11.5 13-21c0-7.5-5.5-13-13-13z" fill="currentColor" fill-opacity="0.92"/>
+        <circle cx="24" cy="20" r="4.5" fill="#4f46e5"/>
+      `;
       return {
-        gradient: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
-        subtitle: 'ローカルイベント',
-        svg: '<svg class="w-12 h-12" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 8c-7 0-12 5.2-12 12 0 8.5 12 20 12 20s12-11.5 12-20c0-6.8-5-12-12-12z"/><circle cx="24" cy="20" r="4"/></svg>'
+        gradient: 'linear-gradient(135deg, #818cf8 0%, #6366f1 50%, #4f46e5 100%)',
+        accent: '#4f46e5',
+        badgeTextClass: 'text-indigo-700',
+        subtitle: '地域イベント',
+        iconSvg: buildVisualIcon(fallbackPaths, 'w-8 h-8'),
+        bgSvg: buildVisualIcon(fallbackPaths, 'w-20 h-20')
       };
     }
 
@@ -1998,23 +2063,23 @@
 
       grid.innerHTML = events.map(evt => {
         const { bikeMins, carMins } = getTravelEstimates(evt.distance);
-        const visual = getCategoryVisual(evt.category, evt.title);
+        const visual = getCategoryVisual(evt.category);
         const distBadgeClass = evt.distance <= 3
-          ? 'bg-emerald-50/95 text-emerald-800 border-emerald-200'
+          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
           : evt.distance <= 10
-            ? 'bg-sky-50/95 text-sky-800 border-sky-200'
-            : 'bg-white/95 text-slate-700 border-white/60';
+            ? 'bg-sky-50 text-sky-800 border-sky-200'
+            : 'bg-white text-slate-700 border-white/60';
 
         const durationDays = getEventDurationDays(evt.date, evt.endDate);
         const daysUntilEnd = getDaysUntilDate(evt.endDate || evt.date);
         const isEndingSoon = durationDays > 1 && daysUntilEnd !== null && daysUntilEnd >= 0 && daysUntilEnd <= 3;
         const periodBadgeHtml = durationDays > 7
-          ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/45 text-white backdrop-blur-xs shrink-0">長期開催</span>'
+          ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/50 text-white backdrop-blur-xs shrink-0">長期開催</span>'
           : durationDays > 1
-            ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-400/95 text-slate-900 shrink-0">期間開催</span>'
+            ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-300 text-slate-900 shrink-0 shadow-2xs">期間開催</span>'
             : '';
         const endingSoonBadgeHtml = isEndingSoon
-          ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500 text-white shrink-0 shadow-2xs">終了間近</span>'
+          ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-600 text-white border border-white/40 shrink-0 shadow-2xs">終了間近</span>'
           : '';
         const isFav = state.favorites.has(evt.id);
         const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
@@ -2027,22 +2092,24 @@
         return `
           <article class="bg-white rounded-2xl border border-slate-200/90 hover:border-brand-300 shadow-2xs hover:shadow-md transition flex flex-col justify-between overflow-hidden group">
             <div>
-              <!-- カテゴリ別ビジュアルヘッダー -->
-              <div class="relative h-20 px-4 py-3 flex flex-col justify-between overflow-hidden" style="background:${visual.gradient};">
-                <div class="pointer-events-none absolute -right-5 -bottom-6 w-24 h-24 rounded-full bg-white/15"></div>
-                <div class="pointer-events-none absolute right-3 bottom-1.5 text-white/30 group-hover:scale-105 transition-transform">
-                  ${visual.svg}
+              <!-- カテゴリ別ビジュアルヘッダー（色統一・視認性重視） -->
+              <div class="relative h-28 px-4 py-3 flex flex-col justify-between overflow-hidden" style="background:${visual.gradient};">
+                <div class="pointer-events-none absolute -right-6 -bottom-8 w-32 h-32 rounded-full bg-white/15"></div>
+                <div class="pointer-events-none absolute -right-2 -bottom-2 text-white/15 group-hover:scale-110 transition-transform duration-300">
+                  ${visual.bgSvg}
                 </div>
 
+                <!-- 上段：カテゴリ名・距離・お気に入り -->
                 <div class="relative z-10 flex items-center justify-between gap-2">
-                  <span class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-white/90 text-slate-800 shadow-2xs truncate max-w-[58%]">
-                    ${escapeHtml(evt.category)}
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold bg-white shadow-xs truncate max-w-[58%] ${visual.badgeTextClass}">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${visual.accent};"></span>
+                    <span class="truncate">${escapeHtml(evt.category)}</span>
                   </span>
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <span class="px-2 py-0.5 rounded-lg text-[11px] font-extrabold border shadow-2xs ${distBadgeClass}">
+                    <span class="px-2 py-0.5 rounded-lg text-[11px] font-extrabold border shadow-xs ${distBadgeClass}">
                       約 ${evt.distance.toFixed(1)} km
                     </span>
-                    <button type="button" data-fav-id="${escapeHtml(evt.id)}" aria-label="お気に入り切替" aria-pressed="${isFav}" class="toggle-fav-btn p-1.5 rounded-lg border shadow-2xs transition ${isFav ? 'bg-rose-500 text-white border-rose-400 hover:bg-rose-600' : 'bg-white/90 text-slate-500 border-white/60 hover:text-rose-500 hover:bg-white'}">
+                    <button type="button" data-fav-id="${escapeHtml(evt.id)}" aria-label="お気に入り切替" aria-pressed="${isFav}" class="toggle-fav-btn p-1.5 rounded-lg border shadow-xs transition ${isFav ? 'bg-rose-500 text-white border-rose-300 hover:bg-rose-600' : 'bg-white/95 text-slate-500 border-white/60 hover:text-rose-500 hover:bg-white'}">
                       <svg class="w-3.5 h-3.5" fill="${isFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
                       </svg>
@@ -2050,10 +2117,19 @@
                   </div>
                 </div>
 
-                <div class="relative z-10 flex items-center gap-1.5 flex-wrap">
-                  ${periodBadgeHtml || endingSoonBadgeHtml
-                    ? `${periodBadgeHtml}${endingSoonBadgeHtml}`
-                    : `<span class="text-[11px] font-semibold text-white/85 tracking-wide">${escapeHtml(visual.subtitle)}</span>`}
+                <!-- 下段：目立つカテゴリアイコン ＋ テーマラベル＆期間バッジ -->
+                <div class="relative z-10 flex items-center gap-3">
+                  <div class="w-12 h-12 rounded-2xl bg-white/25 border border-white/40 backdrop-blur-xs flex items-center justify-center text-white shadow-xs shrink-0 group-hover:scale-105 transition-transform">
+                    ${visual.iconSvg}
+                  </div>
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="text-xs font-extrabold text-white tracking-wide drop-shadow-2xs truncate">
+                      ${escapeHtml(visual.subtitle)}
+                    </div>
+                    ${(periodBadgeHtml || endingSoonBadgeHtml)
+                      ? `<div class="flex items-center gap-1.5 flex-wrap">${periodBadgeHtml}${endingSoonBadgeHtml}</div>`
+                      : ''}
+                  </div>
                 </div>
               </div>
 
@@ -2141,9 +2217,10 @@
       groupedByCoord.forEach((group) => {
         if (group.items.length === 1) {
           const { evt, rank } = group.items[0];
+          const pinVisual = getCategoryVisual(evt.category);
           const evtIcon = L.divIcon({
             className: 'custom-evt-pin',
-            html: `<div style="background:#4f46e5;color:#fff;width:26px;height:26px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">${rank}</div>`,
+            html: `<div style="background:${pinVisual.accent};color:#fff;width:26px;height:26px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">${rank}</div>`,
             iconSize: [26, 26],
             iconAnchor: [13, 13]
           });
@@ -2153,7 +2230,7 @@
 
           const popupHtml = `
             <div style="min-width:190px;font-family:sans-serif;">
-              <div style="font-size:11px;color:#4f46e5;font-weight:bold;">約 ${evt.distance.toFixed(1)} km・${escapeHtml(evt.category)}</div>
+              <div style="font-size:11px;color:${pinVisual.accent};font-weight:bold;">約 ${evt.distance.toFixed(1)} km・${escapeHtml(evt.category)}</div>
               <div style="font-size:13px;font-weight:bold;margin:3px 0;color:#0f172a;">${escapeHtml(evt.title)}</div>
               <div style="font-size:11px;color:#475569;margin-bottom:2px;">${escapeHtml(dateRangeText)} ${escapeHtml(timeRangeText)}</div>
               <div style="font-size:11px;color:#475569;margin-bottom:6px;">@ ${escapeHtml(evt.venue)}</div>
@@ -2344,13 +2421,24 @@
       const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
       const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
 
-      const modalVisual = getCategoryVisual(evt.category, evt.title);
+      const modalVisual = getCategoryVisual(evt.category);
       const heroBanner = document.getElementById('modalHeroBanner');
       if (heroBanner) heroBanner.style.background = modalVisual.gradient;
       const heroIcon = document.getElementById('modalHeroIcon');
-      if (heroIcon) heroIcon.innerHTML = modalVisual.svg;
+      if (heroIcon) heroIcon.innerHTML = modalVisual.iconSvg;
+      const heroBgIcon = document.getElementById('modalHeroBgIcon');
+      if (heroBgIcon) heroBgIcon.innerHTML = modalVisual.bgSvg;
+      const heroSubtitle = document.getElementById('modalHeroSubtitle');
+      if (heroSubtitle) heroSubtitle.textContent = modalVisual.subtitle;
 
-      document.getElementById('modalCategoryBadge').textContent = evt.category;
+      const modalCatBadge = document.getElementById('modalCategoryBadge');
+      if (modalCatBadge) {
+        modalCatBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white shadow-xs ${modalVisual.badgeTextClass}`;
+      }
+      const modalCatDot = document.getElementById('modalCategoryDot');
+      if (modalCatDot) modalCatDot.style.background = modalVisual.accent;
+      const modalCatText = document.getElementById('modalCategoryText');
+      if (modalCatText) modalCatText.textContent = evt.category;
       document.getElementById('modalTitle').textContent = evt.title;
       document.getElementById('modalDistance').textContent = dist.toFixed(1);
       document.getElementById('modalBikeTime').textContent = bikeMins;
