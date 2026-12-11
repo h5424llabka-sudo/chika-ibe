@@ -93,17 +93,21 @@
         </div>
       </div>
 
-      <!-- 現在の起点表示 ＆ 起点設定ボタン -->
-      <button id="openOriginModalBtn" type="button" class="flex items-center gap-2 bg-slate-100 hover:bg-slate-200/80 active:scale-[0.99] transition px-3 py-2 rounded-xl border border-slate-200/80 text-left max-w-[190px] sm:max-w-xs shrink-0">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"></span>
-        <div class="truncate">
-          <div class="text-[10px] font-medium text-slate-500 leading-none mb-0.5">現在の起点（自宅）</div>
-          <div id="headerOriginName" class="text-xs sm:text-sm font-semibold text-slate-800 truncate">流山市・鰭ヶ崎周辺</div>
-        </div>
-        <svg class="w-4 h-4 text-slate-500 shrink-0 ml-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" />
-        </svg>
-      </button>
+      <!-- 使い方ボタン ＆ 現在の起点表示・設定ボタン -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="openHelpModalBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 hover:text-brand-700 text-xs font-semibold transition" title="ちかイベの使い方を見る">
+          <span class="w-4 h-4 rounded-full bg-brand-50 text-brand-700 font-bold flex items-center justify-center text-[11px]">?</span>
+          <span class="hidden sm:inline">使い方</span>
+        </button>
+
+        <button id="openOriginModalBtn" type="button" class="flex items-center gap-2 bg-slate-100 hover:bg-slate-200/80 active:scale-[0.99] transition px-3 py-2 rounded-xl border border-slate-200/80 text-left max-w-[170px] sm:max-w-xs shrink-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"></span>
+          <div class="truncate">
+            <div class="text-[10px] font-medium text-slate-500 leading-none mb-0.5">現在の起点（自宅）</div>
+            <div id="headerOriginName" class="text-xs sm:text-sm font-semibold text-slate-800 truncate">流山市・鰭ヶ崎周辺</div>
+          </div>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -550,6 +554,67 @@
     </div>
   </div>
 
+  <!-- ==================== モーダル4：使い方ガイド ==================== -->
+  <div id="helpModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">?</span>
+          <h2 class="text-base font-bold text-slate-900">ちかイベ の使い方</h2>
+        </div>
+        <button id="closeHelpModalBtn" type="button" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
+        <section class="space-y-1.5">
+          <h3 class="font-bold text-slate-900 text-sm">かんたん3ステップ</h3>
+          <ol class="list-decimal list-inside space-y-1 text-slate-600">
+            <li>右上の<strong>「現在の起点（自宅）」</strong>から最寄り駅や住所を設定（自動保存）。</li>
+            <li><strong>「今日」「今週末」「すべての日程」</strong>などで日付を選択（16日先まで天気予報も自動表示）。</li>
+            <li>気になるカードの<strong>「詳細を見る」</strong>から経路案内・カレンダー登録・LINE共有ができます。</li>
+          </ol>
+        </section>
+
+        <section class="border-t border-slate-100 pt-3 space-y-1.5">
+          <h3 class="font-bold text-slate-900 text-sm">便利な絞り込み・保存機能</h3>
+          <ul class="list-disc list-inside space-y-1 text-slate-600">
+            <li><strong>単発・短期のみ</strong>：8日以上続く長期展示やイルミネーションを隠し、週末限定イベントを探しやすくします。</li>
+            <li><strong>♡ お気に入り</strong>：ONにすると日付に関係なく、保存した今後のイベントを一覧表示します。</li>
+            <li><strong>エリア（市区）・距離</strong>：前回選んだ距離・エリア・条件タグは次回も自動で記憶されます。</li>
+            <li><strong>非表示</strong>：詳細画面右上の「非表示」で不要なイベントを隠せます（いつでも復元可能）。</li>
+          </ul>
+        </section>
+
+        <section class="border-t border-slate-100 pt-3 space-y-1.5">
+          <h3 class="font-bold text-slate-900 text-sm">地図ピンの見方</h3>
+          <p class="text-slate-600">
+            🟢 <strong>家</strong>＝自宅起点 ／ 🔵 <strong>数字</strong>＝イベント会場 ／ 🟣 <strong>○件</strong>＝同じ施設で開催される複数イベントのまとめピン（タップで一覧表示）
+          </p>
+        </section>
+
+        <section class="border-t border-slate-100 pt-3 space-y-1.5">
+          <h3 class="font-bold text-slate-900 text-sm">スマホのホーム画面に追加（アプリ化）</h3>
+          <p class="text-slate-600">
+            <strong>iPhone (Safari)</strong>：共有ボタン →「ホーム画面に追加」<br />
+            <strong>Android (Chrome)</strong>：右上メニュー（⋮）→「アプリをインストール」または「ホーム画面に追加」
+          </p>
+        </section>
+
+        <p class="text-[11px] text-slate-400 border-t border-slate-100 pt-3">
+          ※掲載情報は毎朝5:17ごろ自動更新されます。天候による中止や時間変更があるため、お出かけ前に必ず「公式案内ページ」をご確認ください。
+        </p>
+      </div>
+
+      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex justify-end shrink-0">
+        <button id="closeHelpFooterBtn" type="button" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold transition">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- トースト通知（alert代替） -->
   <div id="toastBanner" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg">
     メッセージ
@@ -558,7 +623,10 @@
   <!-- ==================== フッター ==================== -->
   <footer class="bg-white border-t border-slate-200 mt-10 py-5 text-center text-xs text-slate-500 space-y-1.5">
     <p id="footerDataModeText">ちかイベ — デモデータモード（直線距離はHaversine公式で算出）</p>
-    <div>
+    <div class="flex items-center justify-center gap-4">
+      <button id="footerOpenHelpBtn" type="button" class="text-[11px] text-slate-500 hover:text-brand-600 underline underline-offset-2 transition">
+        使い方ガイド
+      </button>
       <button id="footerOpenDbBtn" type="button" class="text-[11px] text-slate-400 hover:text-brand-600 underline underline-offset-2 transition">
         DB接続設定
       </button>
@@ -898,6 +966,7 @@
     const SUPABASE_CONFIG_KEY = 'chika_ibe_supabase_config_v1';
     const FAVORITES_STORAGE_KEY = 'chika_ibe_favorites_v1';
     const HIDDEN_STORAGE_KEY = 'chika_ibe_hidden_v1';
+    const FILTERS_STORAGE_KEY = 'chika_ibe_filters_v1';
 
     let supabaseClient = null;
     let dbConfig = { url: '', anonKey: '' };
@@ -1096,7 +1165,88 @@
       if (state.activeDetailEventId === eventId) {
         updateModalFavButton(eventId);
       }
-      renderApp({ refetch: false });
+      renderApp({ refetch: state.favoritesOnly });
+    }
+
+    // ---------------------------------------------------------
+    // 3-b2. フィルター条件の自動記憶 ＆ 使い方モーダル
+    // ---------------------------------------------------------
+    function saveFilterPreferences() {
+      try {
+        localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify({
+          maxDistance: state.maxDistance,
+          area: state.area,
+          category: state.category,
+          selectedTags: state.selectedTags,
+          hideLongTerm: state.hideLongTerm,
+          sortBy: state.sortBy
+        }));
+      } catch (e) {
+        console.warn('フィルター設定保存エラー:', e);
+      }
+    }
+
+    function syncFilterControlsUi() {
+      const catEl = document.getElementById('categorySelect');
+      if (catEl) catEl.value = state.category;
+      const sortEl = document.getElementById('sortSelect');
+      if (sortEl) sortEl.value = state.sortBy;
+
+      document.querySelectorAll('.dist-btn').forEach(b => {
+        const isActive = b.getAttribute('data-distance') === String(state.maxDistance);
+        b.className = isActive
+          ? 'dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-brand-600 text-white border-brand-600 transition'
+          : 'dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition';
+      });
+
+      document.querySelectorAll('.tag-btn').forEach(b => {
+        const isSelected = state.selectedTags.includes(b.getAttribute('data-tag'));
+        b.className = isSelected
+          ? 'tag-btn px-3 py-1.5 text-xs font-bold rounded-xl border border-brand-500 bg-brand-50 text-brand-700 transition'
+          : 'tag-btn px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition';
+      });
+
+      updateHideLongTermUi();
+    }
+
+    function loadFilterPreferences() {
+      try {
+        const raw = localStorage.getItem(FILTERS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            if (['all', '3', '10', '25', '40'].includes(String(parsed.maxDistance))) {
+              state.maxDistance = String(parsed.maxDistance);
+            }
+            if (typeof parsed.area === 'string' && parsed.area) {
+              state.area = parsed.area;
+            }
+            if (typeof parsed.category === 'string' && parsed.category) {
+              state.category = parsed.category;
+            }
+            if (Array.isArray(parsed.selectedTags)) {
+              state.selectedTags = parsed.selectedTags.map(String);
+            }
+            if (typeof parsed.hideLongTerm === 'boolean') {
+              state.hideLongTerm = parsed.hideLongTerm;
+            }
+            if (['distance_asc', 'start_asc', 'end_asc'].includes(parsed.sortBy)) {
+              state.sortBy = parsed.sortBy;
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('フィルター設定読み込みエラー:', e);
+      }
+      syncFilterControlsUi();
+    }
+
+    function openHelpModal() {
+      document.getElementById('helpModal').classList.remove('hidden');
+    }
+
+    function closeHelpModal() {
+      document.getElementById('helpModal').classList.add('hidden');
     }
 
     function updateHideLongTermUi() {
@@ -1188,7 +1338,7 @@
       const badge = document.getElementById('weatherBadge');
       if (!badge) return;
 
-      if (state.date === 'all') {
+      if (state.favoritesOnly || state.date === 'all') {
         badge.classList.add('hidden');
         return;
       }
@@ -1591,7 +1741,10 @@
 
       return enriched.filter(evt => {
         const endDate = evt.endDate || evt.date;
-        if (state.date === 'all') {
+        if (state.favoritesOnly) {
+          if (!state.favorites.has(evt.id)) return false;
+          if (endDate < todayStr) return false;
+        } else if (state.date === 'all') {
           if (endDate < todayStr) return false;
         } else if (state.date === 'weekend_both') {
           if (evt.date > wk.sunDate || endDate < wk.satDate) return false;
@@ -1618,7 +1771,29 @@
           const filterCats = mapCategoryToDbFilter(state.category);
           const filterTags = state.selectedTags.length > 0 ? state.selectedTags : null;
 
-          if (state.date === 'all') {
+          if (state.favoritesOnly) {
+            const favIds = Array.from(state.favorites);
+            if (favIds.length === 0) {
+              events = [];
+            } else {
+              const todayStr = getLocalDateString(0);
+              let query = supabaseClient
+                .from('events')
+                .select('*')
+                .in('id', favIds)
+                .gte('end_date', todayStr)
+                .order('start_date', { ascending: true });
+
+              if (filterCats) query = query.overlaps('categories', filterCats);
+              if (filterTags) query = query.contains('tags', filterTags);
+
+              const { data, error } = await query;
+              if (error) throw error;
+              events = (data || [])
+                .map(normalizeDbRow)
+                .filter(ev => ev.distance <= maxKm);
+            }
+          } else if (state.date === 'all') {
             const todayStr = getLocalDateString(0);
             let query = supabaseClient
               .from('events')
@@ -2015,12 +2190,14 @@
     }
 
     async function renderApp({ refetch = true } = {}) {
-      document.getElementById('activeDateLabel').textContent = formatActiveDateLabel(state.date);
+      document.getElementById('activeDateLabel').textContent = state.favoritesOnly
+        ? 'お気に入り（全日程）'
+        : formatActiveDateLabel(state.date);
       updateWeatherBadge();
 
       document.querySelectorAll('.date-preset-btn').forEach(btn => {
         const presetVal = resolvePresetDate(btn.getAttribute('data-date-preset'));
-        if (presetVal === state.date) {
+        if (!state.favoritesOnly && presetVal === state.date) {
           btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-300', 'hover:bg-slate-50');
           btn.classList.add('bg-brand-600', 'text-white', 'border-brand-600');
         } else {
@@ -2258,7 +2435,17 @@
       loadOriginFromStorage();
       loadFavoritesFromStorage();
       loadHiddenFromStorage();
+      loadFilterPreferences();
       initDateControls();
+
+      // 使い方モーダル操作
+      document.getElementById('openHelpModalBtn').addEventListener('click', openHelpModal);
+      document.getElementById('footerOpenHelpBtn').addEventListener('click', openHelpModal);
+      document.getElementById('closeHelpModalBtn').addEventListener('click', closeHelpModal);
+      document.getElementById('closeHelpFooterBtn').addEventListener('click', closeHelpModal);
+      document.getElementById('helpModal').addEventListener('click', (e) => {
+        if (e.target.id === 'helpModal') closeHelpModal();
+      });
 
       // イベント委譲（XSS対策：インラインonclick廃止）
       document.getElementById('eventGrid').addEventListener('click', (e) => {
@@ -2276,7 +2463,7 @@
       document.getElementById('favoritesOnlyBtn').addEventListener('click', () => {
         state.favoritesOnly = !state.favoritesOnly;
         updateFavoritesFilterUi();
-        renderApp({ refetch: false });
+        renderApp({ refetch: true });
       });
 
       document.getElementById('modalFavBtn').addEventListener('click', () => {
@@ -2372,6 +2559,10 @@
       const datePicker = document.getElementById('datePicker');
       datePicker.addEventListener('change', (e) => {
         state.date = e.target.value || 'all';
+        if (state.favoritesOnly) {
+          state.favoritesOnly = false;
+          updateFavoritesFilterUi();
+        }
         renderApp();
       });
 
@@ -2381,6 +2572,10 @@
           const val = resolvePresetDate(btn.getAttribute('data-date-preset'));
           state.date = val;
           datePicker.value = (val === 'all' || val === 'weekend_both') ? '' : val;
+          if (state.favoritesOnly) {
+            state.favoritesOnly = false;
+            updateFavoritesFilterUi();
+          }
           renderApp();
         });
       });
@@ -2389,12 +2584,14 @@
       document.getElementById('hideLongTermBtn').addEventListener('click', () => {
         state.hideLongTerm = !state.hideLongTerm;
         updateHideLongTermUi();
+        saveFilterPreferences();
         renderApp({ refetch: false });
       });
 
       // エリア（市区）変更（クライアント側フィルタで即時反映）
       document.getElementById('areaSelect').addEventListener('change', (e) => {
         state.area = e.target.value;
+        saveFilterPreferences();
         renderApp({ refetch: false });
       });
 
@@ -2412,12 +2609,8 @@
       document.querySelectorAll('.dist-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           state.maxDistance = btn.getAttribute('data-distance');
-          document.querySelectorAll('.dist-btn').forEach(b => {
-            b.classList.remove('bg-brand-600', 'text-white', 'border-brand-600');
-            b.classList.add('bg-white', 'text-slate-700', 'border-slate-300', 'hover:bg-slate-50');
-          });
-          btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-300', 'hover:bg-slate-50');
-          btn.classList.add('bg-brand-600', 'text-white', 'border-brand-600');
+          syncFilterControlsUi();
+          saveFilterPreferences();
           renderApp();
         });
       });
@@ -2425,6 +2618,7 @@
       // カテゴリ変更
       document.getElementById('categorySelect').addEventListener('change', (e) => {
         state.category = e.target.value;
+        saveFilterPreferences();
         renderApp();
       });
 
@@ -2435,13 +2629,11 @@
           const idx = state.selectedTags.indexOf(tag);
           if (idx >= 0) {
             state.selectedTags.splice(idx, 1);
-            btn.classList.remove('bg-brand-50', 'text-brand-700', 'border-brand-500', 'font-bold');
-            btn.classList.add('bg-white', 'text-slate-700', 'border-slate-300', 'font-medium');
           } else {
             state.selectedTags.push(tag);
-            btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-300', 'font-medium');
-            btn.classList.add('bg-brand-50', 'text-brand-700', 'border-brand-500', 'font-bold');
           }
+          syncFilterControlsUi();
+          saveFilterPreferences();
           renderApp();
         });
       });
@@ -2456,22 +2648,11 @@
         state.favoritesOnly = false;
         state.hideLongTerm = false;
         updateFavoritesFilterUi();
-        updateHideLongTermUi();
+        syncFilterControlsUi();
+        saveFilterPreferences();
 
         document.getElementById('keywordInput').value = '';
         document.getElementById('areaSelect').value = 'all';
-        document.getElementById('categorySelect').value = 'all';
-
-        document.querySelectorAll('.dist-btn').forEach(b => {
-          const isAll = b.getAttribute('data-distance') === 'all';
-          b.className = isAll
-            ? 'dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-brand-600 text-white border-brand-600 transition'
-            : 'dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition';
-        });
-
-        document.querySelectorAll('.tag-btn').forEach(b => {
-          b.className = 'tag-btn px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition';
-        });
 
         renderApp();
       }
@@ -2481,6 +2662,7 @@
       // 並び替え変更（取得済みデータをクライアント側で即時並び替え）
       document.getElementById('sortSelect').addEventListener('change', (e) => {
         state.sortBy = e.target.value;
+        saveFilterPreferences();
         renderApp({ refetch: false });
       });
 

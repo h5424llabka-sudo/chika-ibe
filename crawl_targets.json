@@ -1,5 +1,14 @@
 [
   {
+    "source_name": "流山市・公式イベントカレンダー",
+    "url": "https://www.city.nagareyama.chiba.jp/event_d.js",
+    "default_area": "千葉県流山市",
+    "area_group": "流山・野田",
+    "parser": "nagareyama_event_js",
+    "priority": 1,
+    "enabled": true
+  },
+  {
     "source_name": "流山おおたかの森S・C・イベント一覧",
     "url": "https://www.otakanomori-sc.com/event/",
     "default_area": "千葉県流山市おおたかの森南1-5-1",

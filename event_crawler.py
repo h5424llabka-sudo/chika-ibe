@@ -985,16 +985,279 @@ def enrich_event_from_detail_page(normalized: dict, listing_url: str, default_ar
     return changed
 
 
-def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Optional[str] = None):
-    if not os.environ.get("GEMINI_API_KEY"):
-        raise RuntimeError("GitHub Secrets の GEMINI_API_KEY が未設定です。")
-    if not dry_run and (not os.environ.get("SUPABASE_URL") or not os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
-        raise RuntimeError("GitHub Secrets の SUPABASE_URL または SUPABASE_SERVICE_ROLE_KEY が未設定です。")
+# ---------------------------------------------------------
+# 7-c. 流山市公式イベントカレンダー (`event_d.js`) 専用構造化パーサー（LLM消費ゼロ）
+# ---------------------------------------------------------
+NAGAREYAMA_BASE_URL = "https://www.city.nagareyama.chiba.jp"
+NAGAREYAMA_EXCLUDE_KEYWORDS = (
+    "審議会", "委員会", "議会", "相談会", "法律相談", "人権相談", "行政相談",
+    "健康診査", "健診", "検診", "予防接種", "認知症", "介護予防", "介護者",
+    "献血", "納税", "確定申告", "パブリックコメント",
+)
+NAGAREYAMA_PLACE_MAP = {
+    "1": "流山市生涯学習センター",
+    "2": "流山市文化会館",
+    "3": "キッコーマンアリーナ",
+    "4": "流山市立博物館",
+    "5": "中央図書館",
+    "6": "流山市中央公民館",
+    "7": "一茶双樹記念館",
+    "10": "流山市リサイクルプラザ",
+    "11": "南流山福祉会館",
+    "13": "子育て支援センター",
+    "14": "流山市役所",
+}
+NAGAREYAMA_INDOOR_PLACE_CODES = {"1", "2", "3", "4", "5", "6", "7", "10", "11", "13", "14"}
 
+
+def _extract_js_json_field(js_text: str, field_name: str):
+    """event_d.js 内の `events: [...]` / `places: {...}` 等のJSONリテラルを安全に抽出する。"""
+    m = re.search(rf"\b{re.escape(field_name)}\s*:\s*", js_text)
+    if not m:
+        return None
+    decoder = json.JSONDecoder()
+    try:
+        obj, _ = decoder.raw_decode(js_text[m.end() :])
+        return obj
+    except Exception:
+        return None
+
+
+def _pick_nagareyama_date_range(item: dict, today: date, horizon_days: int = 60) -> Optional[tuple[date, date]]:
+    """流山市 event_d.js の kikandays / opendays から直近の開催日レンジ (start, end) を決める。"""
+    horizon_end = today + timedelta(days=horizon_days)
+
+    # 1. 期間イベント (kikandays) がある場合
+    kikandays = item.get("kikandays") or []
+    best_kikan: Optional[tuple[date, date]] = None
+    for kd in kikandays:
+        if not isinstance(kd, dict):
+            continue
+        f_dt = parse_iso_date(str(kd.get("from") or "").replace("/", "-"))
+        t_dt = parse_iso_date(str(kd.get("to") or "").replace("/", "-"))
+        if f_dt and t_dt and t_dt >= today and f_dt <= horizon_end:
+            if best_kikan is None or f_dt < best_kikan[0]:
+                best_kikan = (f_dt, t_dt)
+    if best_kikan is not None:
+        return best_kikan
+
+    # 2. 単日・複数日程 (opendays) の場合
+    raw_days = item.get("opendays") or []
+    upcoming_days = sorted(
+        {
+            dt
+            for raw in raw_days
+            for dt in [parse_iso_date(str(raw).replace("/", "-"))]
+            if dt is not None and today <= dt <= horizon_end
+        }
+    )
+    if not upcoming_days:
+        return None
+
+    # 連続日程（例: 2〜7日連続）は期間としてまとめ、飛び石開催（月1回サロン等）は次回1日分を採用
+    first = upcoming_days[0]
+    end = first
+    for nxt in upcoming_days[1:]:
+        if (nxt - end).days == 1:
+            end = nxt
+        else:
+            break
+    return (first, end)
+
+
+def parse_nagareyama_event_js(
+    js_text: str,
+    today: date,
+    default_area: str = "千葉県流山市",
+    max_events: int = 40,
+) -> list[dict]:
+    """流山市公式 `event_d.js` からお出かけ向けイベントを直接構造化抽出する（LLM不要）。"""
+    raw_events = _extract_js_json_field(js_text, "events")
+    if not isinstance(raw_events, list):
+        return []
+
+    places_meta = _extract_js_json_field(js_text, "places") or {}
+    results: list[dict] = []
+
+    for item in raw_events:
+        if not isinstance(item, dict):
+            continue
+        title = re.sub(r"\s+", " ", str(item.get("eventtitle") or "")).strip()
+        if not title:
+            continue
+
+        cats = [str(c) for c in (item.get("category") or [])]
+        # 行政会議(9)・相談(8)・福祉単独(7)や手続き系タイトルを除外
+        if any(kw in title for kw in NAGAREYAMA_EXCLUDE_KEYWORDS):
+            continue
+        if ("8" in cats or "9" in cats) and not any(c in cats for c in ("2", "6", "5")):
+            continue
+        if cats == ["7"] or (set(cats) <= {"7", "15"}):
+            continue
+
+        date_range = _pick_nagareyama_date_range(item, today)
+        if not date_range:
+            continue
+        start_dt, end_dt = date_range
+
+        # 会場・住所
+        raw_place2 = re.sub(r"\[[^\]]*\]", "", str(item.get("place2") or "")).strip()
+        place_code = str(item.get("place") or "")
+        mapped_place = NAGAREYAMA_PLACE_MAP.get(place_code) or places_meta.get(place_code) or ""
+        if mapped_place and not mapped_place.startswith("流山") and mapped_place != "その他":
+            mapped_place = f"流山市{mapped_place}"
+        venue_name = raw_place2 or (mapped_place if mapped_place and mapped_place != "その他" else "流山市内施設")
+
+        # 住所抽出（place2 のカッコ内に住所が入ることが多い）
+        addr_extracted = extract_detail_fields_from_text(f"{default_area} {raw_place2}").get("address")
+        address = addr_extracted or default_area
+
+        # 時刻抽出
+        time_blob = " ".join(str(t) for t in (item.get("times") or [])) + " " + str(item.get("time_texts") or "")
+        time_fields = extract_detail_fields_from_text(time_blob)
+        start_time = time_fields.get("start_time")
+        end_time = time_fields.get("end_time")
+
+        # アプリの共通カテゴリへマッピング
+        mapped_categories: list[str] = []
+        if "6" in cats or "4" in cats or "3" in cats:
+            mapped_categories.append("体験・ワークショップ")
+        if any(k in title for k in ("マルシェ", "フリマ", "マーケット", "市")):
+            mapped_categories.append("マルシェ・フリマ")
+        if any(k in title for k in ("コンサート", "音楽", "ライブ", "演奏", "映画", "シアター", "ステージ")):
+            mapped_categories.append("音楽・ステージ")
+        if not mapped_categories or any(k in title for k in ("フェスティバル", "まつり", "祭り", "クリスマス", "正月", "季節", "展")):
+            mapped_categories.append("お祭り・季節イベント")
+        mapped_categories = list(dict.fromkeys(mapped_categories))[:2]
+
+        # アプリの共通タグへマッピング
+        tags: list[str] = []
+        targets = [str(t) for t in (item.get("target") or [])]
+        if "6" in cats or any(t in targets for t in ("1", "2", "10")) or any(k in title for k in ("親子", "子育て", "キッズ", "子ども", "こども")):
+            tags.append("子ども向け")
+        if str(item.get("expense") or "") == "2" or "無料" in title:
+            tags.append("入場無料")
+        if str(item.get("application") or "") == "3":
+            tags.append("予約不要")
+        if place_code in NAGAREYAMA_INDOOR_PLACE_CODES or any(k in venue_name for k in ("ホール", "センター", "公民館", "図書館", "博物館", "福祉会館", "体育館", "エルズ")):
+            tags.append("屋内・雨天OK")
+            tags.append("駐車場あり")
+
+        # 概要整形
+        raw_desc = re.sub(r"&nbsp;|\s+", " ", str(item.get("description") or "")).strip()
+        if raw_desc:
+            summary = raw_desc[:135] + ("…" if len(raw_desc) > 135 else "")
+        else:
+            summary = f"流山市公式イベントカレンダー掲載イベント（会場：{venue_name}）。詳細は公式ページをご確認ください。"
+
+        rel_url = str(item.get("url") or "").strip()
+        source_url = sanitize_http_url(rel_url, f"{NAGAREYAMA_BASE_URL}/event_calendar.html")
+
+        results.append(
+            {
+                "title": title,
+                "start_date": start_dt.isoformat(),
+                "end_date": end_dt.isoformat(),
+                "start_time": start_time,
+                "end_time": end_time,
+                "venue_name": venue_name,
+                "address": address,
+                "categories": mapped_categories,
+                "tags": list(dict.fromkeys(tags)),
+                "weather_policy": "屋内開催（詳細は公式ページをご確認ください）" if "屋内・雨天OK" in tags else "詳細は公式サイトをご確認ください",
+                "summary": summary,
+                "source_url": source_url,
+            }
+        )
+
+    results.sort(key=lambda r: (r["start_date"], r["title"]))
+    return results[:max_events]
+
+
+def fetch_nagareyama_official_events(url: str, default_area: str, today: date) -> tuple[str, list[dict]]:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    }
+    res = requests.get(url, headers=headers, timeout=(5, 15))
+    res.raise_for_status()
+    res.encoding = res.apparent_encoding or "utf-8"
+    js_text = res.text
+    events = parse_nagareyama_event_js(js_text, today=today, default_area=default_area)
+    return js_text, events
+
+
+# ---------------------------------------------------------
+# 7-d. GitHub Actions Job Summary 出力 (`$GITHUB_STEP_SUMMARY`)
+# ---------------------------------------------------------
+def write_github_step_summary(
+    today: date,
+    total_elapsed: int,
+    site_reports: list[dict],
+    total_upserted: int,
+    detail_enrich_success: int,
+    detail_enrich_used: int,
+    past_deleted: int,
+    dup_deleted: int,
+    healed_count: int,
+    stopped_by_time_budget: bool,
+) -> None:
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if not summary_path:
+        return
+
+    error_sites = [r for r in site_reports if r["status"].startswith("❌")]
+    zero_sites = [r for r in site_reports if r["status"].startswith("⚠️")]
+    cached_sites = [r for r in site_reports if r["status"].startswith("⚡")]
+    updated_sites = [r for r in site_reports if r["status"].startswith("✅")]
+
+    lines = [
+        f"## 📍 ちかイベ 自動収集レポート ({today.isoformat()} JST)",
+        "",
+        f"- **所要時間:** {total_elapsed}秒" + ("（⚠️ 15分上限により安全中断）" if stopped_by_time_budget else ""),
+        f"- **サイト結果:** ✅ 更新 {len(updated_sites)} / ⚡ キャッシュ {len(cached_sites)} / ⚠️ 0件 {len(zero_sites)} / ❌ エラー {len(error_sites)}（計 {len(site_reports)} サイト）",
+        f"- **DB反映:** Upsert累計 **{total_upserted}件** ／ 2段階詳細補完 **{detail_enrich_success}/{detail_enrich_used}件**",
+        f"- **DBメンテナンス:** 過去削除 **{past_deleted}件** ／ 重複削除 **{dup_deleted}件** ／ 座標・情報補正 **{healed_count}件**",
+        "",
+    ]
+
+    if error_sites:
+        lines.append("### ❌ 要確認（エラー発生サイト）")
+        for r in error_sites:
+            lines.append(f"- **{r['source_name']}** ({r['area_group']}): `{r['note']}`")
+        lines.append("")
+
+    lines.extend(
+        [
+            "### サイト別実行結果",
+            "| 状態 | サイト名 | エリア | 抽出 | 保存 | 備考 |",
+            "| :--- | :--- | :--- | ---: | ---: | :--- |",
+        ]
+    )
+    for r in site_reports:
+        note_clean = str(r.get("note") or "").replace("|", "/").replace("\n", " ")[:60]
+        lines.append(
+            f"| {r['status']} | {r['source_name']} | {r['area_group']} | {r['extracted']} | {r['saved']} | {note_clean} |"
+        )
+    lines.append("")
+
+    try:
+        with open(summary_path, "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    except Exception as e:
+        print(f"[WARN] GITHUB_STEP_SUMMARY 出力失敗: {e}", flush=True)
+
+
+def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Optional[str] = None):
     targets = load_crawl_targets(target_filter=target_filter)
     if not targets:
         print(f"対象サイトが0件のため終了します (target_filter={target_filter!r})。")
         return
+
+    needs_gemini = any(t.get("parser") != "nagareyama_event_js" for t in targets)
+    if needs_gemini and not os.environ.get("GEMINI_API_KEY"):
+        raise RuntimeError("GitHub Secrets の GEMINI_API_KEY が未設定です。")
+    if not dry_run and (not os.environ.get("SUPABASE_URL") or not os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
+        raise RuntimeError("GitHub Secrets の SUPABASE_URL または SUPABASE_SERVICE_ROLE_KEY が未設定です。")
 
     today = get_jst_today()
     refresh_days = get_cache_refresh_days()
@@ -1015,6 +1278,7 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
 
     all_db_records: list[dict] = []
     seen_records_by_id: dict[str, dict] = {}
+    site_reports: list[dict] = []
     total_upserted = 0
     error_count = 0
     cache_skipped_count = 0
@@ -1036,47 +1300,110 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
         default_area = target["default_area"]
         area_group = target.get("area_group", "")
         priority = int(target.get("priority", 2))
+        parser_kind = target.get("parser")
 
         print(f"\n[{idx}/{len(targets)}] ページ取得中: {source_name} ({area_group}) - {url} (経過 {int(elapsed)}s)")
-        try:
-            cleaned_text = fetch_and_clean_html(url, content_selector=target.get("content_selector"))
-            print(f"  -> 本文抽出完了 ({len(cleaned_text)} 文字)")
-        except Exception as e:
-            print(f"  [ERROR] ページ取得失敗のためスキップ: {e}")
-            error_count += 1
-            continue
 
-        content_hash = compute_content_hash(cleaned_text)
-        if should_skip_by_cache(url, content_hash, today, crawl_state, force=force, refresh_days=refresh_days):
-            cache_skipped_count += 1
-            print("  [CACHE HIT] 前回からページ内容に変化がないため Gemini 抽出をスキップします")
-            continue
+        normalized_items: list[dict] = []
+        content_hash = ""
+        extraction_note = ""
 
-        print("  -> Gemini API でイベント情報を構造化抽出中...")
-        try:
-            extracted_list = extract_events_with_gemini(
-                page_text=cleaned_text,
-                source_url=url,
-                default_area=default_area,
-                reference_date=today,
-                candidate_models=candidate_models,
-                model_failures=model_failures,
-            )
-            print(f"  -> {len(extracted_list)} 件のイベント候補を抽出")
-        except Exception as e:
-            print(f"  [ERROR] LLM抽出失敗のためスキップ: {e}")
-            error_count += 1
-            continue
-
-        print("  -> バリデーション＆ジオコーディング中...")
-        site_records: list[dict] = []
-        for ev in extracted_list:
-            normalized = validate_and_normalize_event(ev, url, default_area, today)
-            if not normalized:
+        if parser_kind == "nagareyama_event_js":
+            try:
+                raw_js, normalized_items = fetch_nagareyama_official_events(url, default_area, today)
+                content_hash = compute_content_hash(raw_js)
+                print(f"  -> 公式データ直接解析完了 ({len(normalized_items)} 件・LLM消費ゼロ)")
+                if should_skip_by_cache(url, content_hash, today, crawl_state, force=force, refresh_days=refresh_days):
+                    cache_skipped_count += 1
+                    print("  [CACHE HIT] 前回から公式データに変化がないためスキップします")
+                    site_reports.append({
+                        "source_name": source_name,
+                        "area_group": area_group,
+                        "status": "⚡ キャッシュ",
+                        "extracted": 0,
+                        "saved": 0,
+                        "note": "変更なしスキップ",
+                    })
+                    continue
+                extraction_note = "公式JSON直接解析"
+            except Exception as e:
+                print(f"  [ERROR] 公式データ取得・解析失敗のためスキップ: {e}")
+                error_count += 1
+                site_reports.append({
+                    "source_name": source_name,
+                    "area_group": area_group,
+                    "status": "❌ エラー",
+                    "extracted": 0,
+                    "saved": 0,
+                    "note": str(e)[:60],
+                })
+                continue
+        else:
+            try:
+                cleaned_text = fetch_and_clean_html(url, content_selector=target.get("content_selector"))
+                print(f"  -> 本文抽出完了 ({len(cleaned_text)} 文字)")
+            except Exception as e:
+                print(f"  [ERROR] ページ取得失敗のためスキップ: {e}")
+                error_count += 1
+                site_reports.append({
+                    "source_name": source_name,
+                    "area_group": area_group,
+                    "status": "❌ エラー",
+                    "extracted": 0,
+                    "saved": 0,
+                    "note": f"取得失敗: {str(e)[:50]}",
+                })
                 continue
 
+            content_hash = compute_content_hash(cleaned_text)
+            if should_skip_by_cache(url, content_hash, today, crawl_state, force=force, refresh_days=refresh_days):
+                cache_skipped_count += 1
+                print("  [CACHE HIT] 前回からページ内容に変化がないため Gemini 抽出をスキップします")
+                site_reports.append({
+                    "source_name": source_name,
+                    "area_group": area_group,
+                    "status": "⚡ キャッシュ",
+                    "extracted": 0,
+                    "saved": 0,
+                    "note": "変更なしスキップ",
+                })
+                continue
+
+            print("  -> Gemini API でイベント情報を構造化抽出中...")
+            try:
+                extracted_list = extract_events_with_gemini(
+                    page_text=cleaned_text,
+                    source_url=url,
+                    default_area=default_area,
+                    reference_date=today,
+                    candidate_models=candidate_models,
+                    model_failures=model_failures,
+                )
+                print(f"  -> {len(extracted_list)} 件のイベント候補を抽出")
+            except Exception as e:
+                print(f"  [ERROR] LLM抽出失敗のためスキップ: {e}")
+                error_count += 1
+                site_reports.append({
+                    "source_name": source_name,
+                    "area_group": area_group,
+                    "status": "❌ エラー",
+                    "extracted": 0,
+                    "saved": 0,
+                    "note": f"LLM失敗: {str(e)[:50]}",
+                })
+                continue
+
+            for ev in extracted_list:
+                normalized = validate_and_normalize_event(ev, url, default_area, today)
+                if normalized:
+                    normalized_items.append(normalized)
+
+        print("  -> ジオコーディング＆保存中...")
+        site_records: list[dict] = []
+        for normalized in normalized_items:
             if (
-                detail_enrich_used < max_detail_enrich
+                parser_kind != "nagareyama_event_js"
+                and detail_enrich_used < max_detail_enrich
                 and (time.monotonic() - started_at) < max_runtime_sec - 60
                 and (normalized.get("source_url") or "").rstrip("/") != url.rstrip("/")
                 and (not normalized.get("start_time") or normalized.get("address") == default_area)
@@ -1114,6 +1441,7 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
             )
             print(f"  [OK] {date_label} | {normalized['title']} -> ({lat}, {lng})")
 
+        saved_this_site = 0
         # サイト単位で重複統合し、即時 Upsert ＆ 差分キャッシュ保存（途中終了でも成果を失わない）
         if site_records and not dry_run:
             combined_deduped = deduplicate_records(
@@ -1128,22 +1456,39 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
                     seen_records_by_id[rec["id"]] = rec
             if to_upsert:
                 try:
-                    saved_n = upsert_to_supabase(to_upsert)
-                    total_upserted += saved_n
-                    print(f"  [SAVED] Supabase へ {saved_n} 件を即時 Upsert しました（累計 {total_upserted} 件）", flush=True)
+                    saved_this_site = upsert_to_supabase(to_upsert)
+                    total_upserted += saved_this_site
+                    print(f"  [SAVED] Supabase へ {saved_this_site} 件を即時 Upsert しました（累計 {total_upserted} 件）", flush=True)
                 except Exception as e:
                     print(f"  [ERROR] Supabase Upsert 失敗: {e}", flush=True)
                     error_count += 1
+                    site_reports.append({
+                        "source_name": source_name,
+                        "area_group": area_group,
+                        "status": "❌ エラー",
+                        "extracted": len(site_records),
+                        "saved": 0,
+                        "note": f"DB書込失敗: {str(e)[:45]}",
+                    })
                     continue
 
         # 1件以上抽出・保存できた場合のみ差分キャッシュを即時保存
-        if extracted_list and not dry_run:
+        if site_records and not dry_run:
             crawl_state[url] = {
                 "source_name": source_name,
                 "content_hash": content_hash,
                 "last_crawled_date": today.isoformat(),
             }
             save_crawl_state(crawl_state)
+
+        site_reports.append({
+            "source_name": source_name,
+            "area_group": area_group,
+            "status": "✅ 更新" if site_records else "⚠️ 0件",
+            "extracted": len(site_records),
+            "saved": saved_this_site if not dry_run else len(site_records),
+            "note": extraction_note or ("有効イベントなし" if not site_records else ""),
+        })
 
     deduped_records = deduplicate_records(all_db_records)
     total_elapsed = int(time.monotonic() - started_at)
@@ -1163,6 +1508,9 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
             sys.exit(1)
         return
 
+    deleted_count = 0
+    healed_count = 0
+    dup_deleted = 0
     try:
         deleted_count = cleanup_past_events(today)
         print(f"[CLEANUP] 終了済みイベント (end_date < {today.isoformat()}) を {deleted_count} 件削除しました。")
@@ -1174,6 +1522,19 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
         print(f"[DB MAINTENANCE] 既存重複を {dup_deleted} 件削除・座標/情報を {healed_count} 件補正しました。")
     except Exception as e:
         print(f"[WARN] DB重複整理・座標補正に失敗しました: {e}")
+
+    write_github_step_summary(
+        today=today,
+        total_elapsed=total_elapsed,
+        site_reports=site_reports,
+        total_upserted=total_upserted,
+        detail_enrich_success=detail_enrich_success,
+        detail_enrich_used=detail_enrich_used,
+        past_deleted=deleted_count,
+        dup_deleted=dup_deleted,
+        healed_count=healed_count,
+        stopped_by_time_budget=stopped_by_time_budget,
+    )
 
     if not deduped_records and error_count == len(targets):
         sys.exit(1)
