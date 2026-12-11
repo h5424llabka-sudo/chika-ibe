@@ -23,7 +23,7 @@
 | **データベース** | Supabase (PostgreSQL + PostGIS) | イベントデータ永続化、空間インデックス（GIST）＋RPCによる高速距離検索 |
 | **データ自動収集** | Python 3 (`event_crawler.py`) + BeautifulSoup4 + Pydantic | 対象Webサイトの取得・クリーニング・ジオコーディング・DB Upsert |
 | **情報構造化AI** | Gemini API (`google-genai` SDK / Structured Outputs) | 非構造化HTMLテキストからDBスキーマ準拠のJSONイベント一覧を抽出 |
-| **定期実行基盤** | GitHub Actions (`.github/workflows/crawl_events.yml`) | 毎日 JST 06:00 (`0 21 * * *` UTC) および手動実行 (`workflow_dispatch`) |
+| **定期実行基盤** | GitHub Actions (`.github/workflows/crawl_events.yml`) | 毎日 JST 05:17 (`17 20 * * *` UTC・混雑回避の半端分) および手動実行 (`workflow_dispatch`) |
 | **ホスティング** | GitHub Pages | `main` ブランチのルートから `index.html` を公開 |
 
 ---

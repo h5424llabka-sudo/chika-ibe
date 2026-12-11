@@ -2,8 +2,8 @@ name: Daily Local Event Crawler
 
 on:
   schedule:
-    # 毎日 JST 06:00 (UTC 21:00) に自動実行
-    - cron: "0 21 * * *"
+    # 毎日 JST 05:17 (UTC 20:17) に自動実行（毎正時:00の混雑遅延を回避）
+    - cron: "17 20 * * *"
   workflow_dispatch:
     inputs:
       force_refresh:
