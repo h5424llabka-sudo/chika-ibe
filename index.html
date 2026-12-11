@@ -1958,15 +1958,16 @@
         };
       }
       if (category === 'お祭り・季節イベント') {
+        // 一目でわかる「パーティークラッカー（お祭り・お祝い）」アイコン
         const paths = `
-          <path d="M19 7h10M24 7v4" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
-          <rect x="18" y="10" width="12" height="4" rx="1.5" fill="currentColor"/>
-          <rect x="13" y="14" width="22" height="20" rx="9" fill="currentColor" fill-opacity="0.92"/>
-          <path d="M14 20h20M14 28h20" stroke="#e11d48" stroke-width="2.2" stroke-opacity="0.7"/>
-          <rect x="18" y="34" width="12" height="4" rx="1.5" fill="currentColor"/>
-          <path d="M24 38v5M21 41l3 2 3-2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M39 10l1.4 3.4L44 15l-3.6 1.6L39 20l-1.4-3.4L34 15l3.6-1.6L39 10z" fill="currentColor"/>
-          <circle cx="9" cy="14" r="2.2" fill="currentColor"/>
+          <path d="M8 40L15 19L29 33L8 40Z" fill="currentColor"/>
+          <path d="M11 30.5L17.5 37M13.5 24.5L23.5 34.5" stroke="#e11d48" stroke-width="2.4" stroke-linecap="round" stroke-opacity="0.8"/>
+          <path d="M22 20C23 14.5 26.5 12 30 9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <path d="M29 27C34.5 26 37 22.5 40 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <path d="M35 9l1.6 3.8L40.5 14.5l-3.9 1.7L35 20l-1.6-3.8L29.5 14.5l3.9-1.7L35 9z" fill="currentColor"/>
+          <circle cx="21" cy="11" r="2.3" fill="currentColor"/>
+          <circle cx="39" cy="28" r="2.3" fill="currentColor"/>
+          <circle cx="27" cy="21" r="2" fill="currentColor" fill-opacity="0.85"/>
         `;
         return {
           gradient: 'linear-gradient(135deg, #fb7185 0%, #f43f5e 50%, #e11d48 100%)',
