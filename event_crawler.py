@@ -1287,6 +1287,28 @@ def fetch_nagareyama_official_events(url: str, default_area: str, today: date) -
 # ---------------------------------------------------------
 # 7-d. GitHub Actions Job Summary 出力 (`$GITHUB_STEP_SUMMARY`)
 # ---------------------------------------------------------
+def parse_shard_spec(shard_spec: Optional[str]) -> Optional[tuple[int, int]]:
+    """'1/3' 形式のシャード指定を (index_1based, total) へパースする。"""
+    if not shard_spec:
+        return None
+    m = re.fullmatch(r"\s*(\d+)\s*/\s*(\d+)\s*", shard_spec)
+    if not m:
+        raise ValueError(f"--shard は '1/3' のように '番号/総数' 形式で指定してください: {shard_spec!r}")
+    idx, total = int(m.group(1)), int(m.group(2))
+    if total < 1 or idx < 1 or idx > total:
+        raise ValueError(f"--shard の範囲が不正です: {shard_spec!r}")
+    return idx, total
+
+
+def select_targets_for_shard(targets: list[dict], shard_spec: Optional[str]) -> list[dict]:
+    """ラウンドロビンで対象サイトを均等分割する。"""
+    parsed = parse_shard_spec(shard_spec)
+    if parsed is None:
+        return targets
+    idx, total = parsed
+    return [t for i, t in enumerate(targets) if (i % total) == (idx - 1)]
+
+
 def write_github_step_summary(
     today: date,
     total_elapsed: int,
@@ -1298,6 +1320,7 @@ def write_github_step_summary(
     dup_deleted: int,
     healed_count: int,
     stopped_by_time_budget: bool,
+    shard: Optional[str] = None,
 ) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
     if not summary_path:
@@ -1308,8 +1331,9 @@ def write_github_step_summary(
     cached_sites = [r for r in site_reports if r["status"].startswith("⚡")]
     updated_sites = [r for r in site_reports if r["status"].startswith("✅")]
 
+    shard_suffix = f" [Shard {shard}]" if shard else ""
     lines = [
-        f"## 📍 ちかイベ 自動収集レポート ({today.isoformat()} JST)",
+        f"## 📍 ちかイベ 自動収集レポート ({today.isoformat()} JST){shard_suffix}",
         "",
         f"- **所要時間:** {total_elapsed}秒" + ("（⚠️ 15分上限により安全中断）" if stopped_by_time_budget else ""),
         f"- **サイト結果:** ✅ 更新 {len(updated_sites)} / ⚡ キャッシュ {len(cached_sites)} / ⚠️ 0件 {len(zero_sites)} / ❌ エラー {len(error_sites)}（計 {len(site_reports)} サイト）",
@@ -1345,10 +1369,17 @@ def write_github_step_summary(
         print(f"[WARN] GITHUB_STEP_SUMMARY 出力失敗: {e}", flush=True)
 
 
-def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Optional[str] = None):
-    targets = load_crawl_targets(target_filter=target_filter)
+def run_pipeline(
+    dry_run: bool = False,
+    force: bool = False,
+    target_filter: Optional[str] = None,
+    shard: Optional[str] = None,
+    skip_cleanup: bool = False,
+):
+    all_targets = load_crawl_targets(target_filter=target_filter)
+    targets = select_targets_for_shard(all_targets, shard)
     if not targets:
-        print(f"対象サイトが0件のため終了します (target_filter={target_filter!r})。")
+        print(f"対象サイトが0件のため終了します (target_filter={target_filter!r}, shard={shard!r})。")
         return
 
     needs_gemini = any(t.get("parser") != "nagareyama_event_js" for t in targets)
@@ -1356,6 +1387,11 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
         raise RuntimeError("GitHub Secrets の GEMINI_API_KEY が未設定です。")
     if not dry_run and (not os.environ.get("SUPABASE_URL") or not os.environ.get("SUPABASE_SERVICE_ROLE_KEY")):
         raise RuntimeError("GitHub Secrets の SUPABASE_URL または SUPABASE_SERVICE_ROLE_KEY が未設定です。")
+
+    # 並列シャード実行時の初回APIアクセス集中をわずかにずらす
+    parsed_shard = parse_shard_spec(shard)
+    if parsed_shard and parsed_shard[0] > 1 and not dry_run:
+        time.sleep((parsed_shard[0] - 1) * 2.5)
 
     today = get_jst_today()
     refresh_days = get_cache_refresh_days()
@@ -1370,7 +1406,7 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
 
     print(
         f"=== ちかイベ 自動収集バッチ開始 (基準日[JST]: {today.isoformat()}, "
-        f"対象: {len(targets)}サイト, dry_run={dry_run}, force={force}, "
+        f"対象: {len(targets)}/{len(all_targets)}サイト, shard={shard or 'all'}, dry_run={dry_run}, force={force}, "
         f"refresh_days={refresh_days}, max_runtime={max_runtime_sec}s, max_detail_enrich={max_detail_enrich}) ==="
     )
 
@@ -1609,17 +1645,20 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
     deleted_count = 0
     healed_count = 0
     dup_deleted = 0
-    try:
-        deleted_count = cleanup_past_events(today)
-        print(f"[CLEANUP] 終了済みイベント (end_date < {today.isoformat()}) を {deleted_count} 件削除しました。")
-    except Exception as e:
-        print(f"[WARN] 過去イベント削除に失敗しました: {e}")
+    if not skip_cleanup:
+        try:
+            deleted_count = cleanup_past_events(today)
+            print(f"[CLEANUP] 終了済みイベント (end_date < {today.isoformat()}) を {deleted_count} 件削除しました。")
+        except Exception as e:
+            print(f"[WARN] 過去イベント削除に失敗しました: {e}")
 
-    try:
-        healed_count, dup_deleted = cleanup_duplicate_events_in_db(today)
-        print(f"[DB MAINTENANCE] 既存重複を {dup_deleted} 件削除・座標/情報を {healed_count} 件補正しました。")
-    except Exception as e:
-        print(f"[WARN] DB重複整理・座標補正に失敗しました: {e}")
+        try:
+            healed_count, dup_deleted = cleanup_duplicate_events_in_db(today)
+            print(f"[DB MAINTENANCE] 既存重複を {dup_deleted} 件削除・座標/情報を {healed_count} 件補正しました。")
+        except Exception as e:
+            print(f"[WARN] DB重複整理・座標補正に失敗しました: {e}")
+    else:
+        print("[INFO] --skip-cleanup 指定のためDBクリーンアップは後続ジョブへ委譲します。")
 
     write_github_step_summary(
         today=today,
@@ -1632,6 +1671,7 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
         dup_deleted=dup_deleted,
         healed_count=healed_count,
         stopped_by_time_budget=stopped_by_time_budget,
+        shard=shard,
     )
 
     if not deduped_records and error_count == len(targets):
@@ -1657,6 +1697,17 @@ if __name__ == "__main__":
         help="指定文字列を含むサイト名・エリアグループのみを実行対象にする（検証用）",
     )
     parser.add_argument(
+        "--shard",
+        type=str,
+        default=None,
+        help="並列実行用のシャード指定（例: '1/3', '2/3', '3/3'）",
+    )
+    parser.add_argument(
+        "--skip-cleanup",
+        action="store_true",
+        help="クロール後のDB過去削除・重複統合をスキップする（並列実行時に後続cleanupジョブへ委譲）",
+    )
+    parser.add_argument(
         "--cleanup-only",
         action="store_true",
         help="クロールを行わず、DB上の過去イベント削除・重複統合・座標補正のみ実行する",
@@ -1667,5 +1718,23 @@ if __name__ == "__main__":
         past_n = cleanup_past_events(today_jst)
         healed_n, dup_n = cleanup_duplicate_events_in_db(today_jst)
         print(f"[CLEANUP-ONLY] 過去削除={past_n}件 / 重複削除={dup_n}件 / 座標・情報補正={healed_n}件")
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+        if summary_path:
+            try:
+                with open(summary_path, "a", encoding="utf-8") as f:
+                    f.write(
+                        f"## 🧹 DBメンテナンス完了 ({today_jst.isoformat()} JST)\n\n"
+                        f"- **過去イベント削除:** {past_n}件\n"
+                        f"- **重複統合削除:** {dup_n}件\n"
+                        f"- **座標・情報補正:** {healed_n}件\n"
+                    )
+            except Exception as e:
+                print(f"[WARN] GITHUB_STEP_SUMMARY 出力失敗: {e}", flush=True)
     else:
-        run_pipeline(dry_run=args.dry_run, force=args.force, target_filter=args.target)
+        run_pipeline(
+            dry_run=args.dry_run,
+            force=args.force,
+            target_filter=args.target,
+            shard=args.shard,
+            skip_cleanup=args.skip_cleanup,
+        )

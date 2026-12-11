@@ -187,6 +187,7 @@
             <button type="button" data-distance="10" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">10km以内</button>
             <button type="button" data-distance="25" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">25km以内（車）</button>
             <button type="button" data-distance="40" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">40km以内（ドライブ）</button>
+            <button type="button" data-distance="50" class="dist-btn px-3 py-1.5 text-xs font-semibold rounded-xl border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">50km以内（広域）</button>
           </div>
         </div>
 
@@ -1248,7 +1249,7 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object') {
-            if (['all', '3', '10', '25', '40'].includes(String(parsed.maxDistance))) {
+            if (['all', '3', '10', '25', '40', '50'].includes(String(parsed.maxDistance))) {
               state.maxDistance = String(parsed.maxDistance);
             }
             if (typeof parsed.area === 'string' && parsed.area) {
@@ -1905,7 +1906,7 @@
               .select('*')
               .gte('end_date', todayStr)
               .order('start_date', { ascending: true })
-              .limit(500);
+              .limit(1000);
 
             if (filterCats) query = query.overlaps('categories', filterCats);
             if (filterTags) query = query.contains('tags', filterTags);

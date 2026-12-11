@@ -25,6 +25,22 @@
     "enabled": true
   },
   {
+    "source_name": "清水公園・イベント",
+    "url": "https://www.shimizu-kouen.com/",
+    "default_area": "千葉県野田市清水906",
+    "area_group": "流山・野田",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "野田市・公式イベント＆お知らせ",
+    "url": "https://www.city.noda.chiba.jp/",
+    "default_area": "千葉県野田市",
+    "area_group": "流山・野田",
+    "priority": 1,
+    "enabled": true
+  },
+  {
     "source_name": "号外NET 流山市・野田市（イベント）",
     "url": "https://nagareyama-noda.goguynet.jp/category/cat_event/",
     "default_area": "千葉県流山市",
@@ -49,9 +65,33 @@
     "enabled": true
   },
   {
+    "source_name": "セブンパークアリオ柏・イベント",
+    "url": "https://sevenpark-kashiwa.ario.jp/event/",
+    "default_area": "千葉県柏市大島田1-6-1",
+    "area_group": "柏・我孫子",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "柏高島屋ステーションモール・イベント",
+    "url": "https://www.takashimaya.co.jp/kashiwa/stemo/event/",
+    "default_area": "千葉県柏市末広町1-1",
+    "area_group": "柏・我孫子",
+    "priority": 1,
+    "enabled": true
+  },
+  {
     "source_name": "モラージュ柏・イベント",
     "url": "https://www.mallage.com/kashiwa/event.php",
     "default_area": "千葉県柏市大山台2-3",
+    "area_group": "柏・我孫子",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "あけぼの山農業公園・イベント",
+    "url": "https://akebonoyama-nougyoukouen.jp/event/",
+    "default_area": "千葉県柏市布施2005-2",
     "area_group": "柏・我孫子",
     "priority": 1,
     "enabled": true
@@ -100,6 +140,14 @@
     "source_name": "松戸市・公式イベントカレンダー",
     "url": "https://www.city.matsudo.chiba.jp/event/calendar/calendar.html",
     "default_area": "千葉県松戸市",
+    "area_group": "松戸",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "キテミテマツド・イベント",
+    "url": "https://kitemite.co.jp/event/",
+    "default_area": "千葉県松戸市松戸1307-1",
     "area_group": "松戸",
     "priority": 1,
     "enabled": true
@@ -169,10 +217,90 @@
     "enabled": true
   },
   {
+    "source_name": "イオンモール春日部・イベント",
+    "url": "https://kasukabe.aeonmall.jp/event",
+    "default_area": "埼玉県春日部市下柳420-1",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 春日部市（イベント）",
+    "url": "https://kasukabe.goguynet.jp/category/cat_event/",
+    "default_area": "埼玉県春日部市",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "イオンモール川口・イベント",
+    "url": "https://kawaguchi.aeonmall.jp/event",
+    "default_area": "埼玉県川口市安行領根岸3180",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "イオンモール川口前川・イベント",
+    "url": "https://kawaguchimaekawa.aeonmall.jp/event",
+    "default_area": "埼玉県川口市前川1-1-11",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "アリオ川口・イベント",
+    "url": "https://kawaguchi.ario.jp/event/",
+    "default_area": "埼玉県川口市並木元町1-79",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 川口市（イベント）",
+    "url": "https://kawaguchi.goguynet.jp/category/cat_event/",
+    "default_area": "埼玉県川口市",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "イオンモール浦和美園・イベント",
+    "url": "https://www.aeon.jp/sc/urawamisono/event/",
+    "default_area": "埼玉県さいたま市緑区美園5-50-1",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "コクーンシティ（さいたま新都心）・イベント",
+    "url": "https://www.cocooncity.jp/event",
+    "default_area": "埼玉県さいたま市大宮区吉敷町4-263-1",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "さいたま観光国際協会・イベント",
+    "url": "https://visitsaitamacity.jp/events",
+    "default_area": "埼玉県さいたま市",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET さいたま市（イベント）",
+    "url": "https://saitama.goguynet.jp/category/cat_event/",
+    "default_area": "埼玉県さいたま市",
+    "area_group": "埼玉東部・さいたま",
+    "priority": 2,
+    "enabled": true
+  },
+  {
     "source_name": "アリオ亀有・イベント",
     "url": "https://kameari.ario.jp/event/",
     "default_area": "東京都葛飾区亀有3-49-3",
-    "area_group": "葛飾・足立",
+    "area_group": "東京北東・下町",
     "priority": 1,
     "enabled": true
   },
@@ -180,7 +308,7 @@
     "source_name": "葛飾区観光サイト・イベント",
     "url": "https://www.katsushika-kanko.com/event/",
     "default_area": "東京都葛飾区",
-    "area_group": "葛飾・足立",
+    "area_group": "東京北東・下町",
     "priority": 1,
     "enabled": true
   },
@@ -188,7 +316,87 @@
     "source_name": "号外NET 葛飾区（イベント）",
     "url": "https://katsushika.goguynet.jp/category/cat_event/",
     "default_area": "東京都葛飾区",
-    "area_group": "葛飾・足立",
+    "area_group": "東京北東・下町",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "アリオ西新井・イベント",
+    "url": "https://nishiarai.ario.jp/event/",
+    "default_area": "東京都足立区西新井栄町1-20-1",
+    "area_group": "東京北東・下町",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "足立区観光交流協会・イベント",
+    "url": "https://www.adachikanko.net/events",
+    "default_area": "東京都足立区",
+    "area_group": "東京北東・下町",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 足立区（イベント）",
+    "url": "https://adachi.goguynet.jp/category/cat_event/",
+    "default_area": "東京都足立区",
+    "area_group": "東京北東・下町",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "東京ソラマチ・イベント",
+    "url": "https://www.tokyo-solamachi.jp/event/list/",
+    "default_area": "東京都墨田区押上1-1-2",
+    "area_group": "東京北東・下町",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "墨田区観光協会・イベント",
+    "url": "https://visit-sumida.jp/event/",
+    "default_area": "東京都墨田区",
+    "area_group": "東京北東・下町",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 墨田区（イベント）",
+    "url": "https://sumida.goguynet.jp/category/cat_event/",
+    "default_area": "東京都墨田区",
+    "area_group": "東京北東・下町",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "上野観光連盟・イベント",
+    "url": "https://www.ueno.or.jp/",
+    "default_area": "東京都台東区上野公園",
+    "area_group": "東京北東・下町",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 台東区（イベント）",
+    "url": "https://taito.goguynet.jp/category/cat_event/",
+    "default_area": "東京都台東区",
+    "area_group": "東京北東・下町",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "アリオ葛西・イベント",
+    "url": "https://kasai.ario.jp/event/",
+    "default_area": "東京都江戸川区東葛西9-3-3",
+    "area_group": "東京北東・下町",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET 江戸川区（イベント）",
+    "url": "https://edogawa.goguynet.jp/category/cat_event/",
+    "default_area": "東京都江戸川区",
+    "area_group": "東京北東・下町",
     "priority": 2,
     "enabled": true
   },
@@ -196,7 +404,55 @@
     "source_name": "イオンタウン守谷・イベント",
     "url": "https://www.aeontown.co.jp/moriya/event/",
     "default_area": "茨城県守谷市百合ケ丘3-249-1",
-    "area_group": "守谷・つくば",
+    "area_group": "茨城・TX沿線",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "イーアスつくば・イベント",
+    "url": "https://tsukuba.iias.jp/event/",
+    "default_area": "茨城県つくば市研究学園5-19",
+    "area_group": "茨城・TX沿線",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "イオンモールつくば・イベント",
+    "url": "https://tsukuba.aeonmall.jp/event",
+    "default_area": "茨城県つくば市稲岡66-1",
+    "area_group": "茨城・TX沿線",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "つくば観光コンベンション協会・イベント",
+    "url": "https://ttca.jp/",
+    "default_area": "茨城県つくば市",
+    "area_group": "茨城・TX沿線",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "号外NET つくば市（イベント）",
+    "url": "https://tsukuba.goguynet.jp/category/cat_event/",
+    "default_area": "茨城県つくば市",
+    "area_group": "茨城・TX沿線",
+    "priority": 2,
+    "enabled": true
+  },
+  {
+    "source_name": "道の駅常総・イベント",
+    "url": "https://www.michinoeki-joso.com/",
+    "default_area": "茨城県常総市むすびまち1",
+    "area_group": "茨城・TX沿線",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "ミュージアムパーク茨城県自然博物館・イベント",
+    "url": "https://www.nat.museum.ibk.ed.jp/",
+    "default_area": "茨城県坂東市大崎700",
+    "area_group": "茨城・TX沿線",
     "priority": 1,
     "enabled": true
   },
@@ -204,7 +460,7 @@
     "source_name": "ふなばしアンデルセン公園・イベント",
     "url": "https://www.park-funabashi.or.jp/and/aevents/",
     "default_area": "千葉県船橋市金堀町525",
-    "area_group": "市川・船橋",
+    "area_group": "千葉ベイ・東葛南",
     "priority": 1,
     "enabled": true
   },
@@ -212,7 +468,63 @@
     "source_name": "ららぽーとTOKYO-BAY・イベント",
     "url": "https://mitsui-shopping-park.com/lalaport/tokyo-bay/event/",
     "default_area": "千葉県船橋市浜町2-1-1",
-    "area_group": "市川・船橋",
+    "area_group": "千葉ベイ・東葛南",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "ニッケコルトンプラザ・イベント",
+    "url": "https://www.nikke-cp.gr.jp/",
+    "default_area": "千葉県市川市鬼高1-1-1",
+    "area_group": "千葉ベイ・東葛南",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "市川市動植物園・イベント",
+    "url": "https://www.city.ichikawa.lg.jp/site/zoo/",
+    "default_area": "千葉県市川市大町284-1",
+    "area_group": "千葉ベイ・東葛南",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "イクスピアリ・イベント",
+    "url": "https://www.ikspiari.com/info/news/",
+    "default_area": "千葉県浦安市舞浜1-4",
+    "area_group": "千葉ベイ・東葛南",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "イオンモール幕張新都心・イベント",
+    "url": "https://makuharishintoshin.aeonmall.jp/event",
+    "default_area": "千葉県千葉市美浜区豊砂1-1",
+    "area_group": "千葉ベイ・東葛南",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "幕張メッセ・イベントカレンダー",
+    "url": "https://www.m-messe.co.jp/event/",
+    "default_area": "千葉県千葉市美浜区中瀬2-1",
+    "area_group": "千葉ベイ・東葛南",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "イオンモール千葉ニュータウン・イベント",
+    "url": "https://chibanewtown.aeonmall.jp/event",
+    "default_area": "千葉県印西市中央北3-2",
+    "area_group": "千葉ベイ・東葛南",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "ビッグホップガーデンモール印西・イベント",
+    "url": "https://www.bighop.jp/",
+    "default_area": "千葉県印西市原1-2",
+    "area_group": "千葉ベイ・東葛南",
     "priority": 1,
     "enabled": true
   },
@@ -220,7 +532,7 @@
     "source_name": "号外NET 市川市（イベント）",
     "url": "https://ichikawa.goguynet.jp/category/cat_event/",
     "default_area": "千葉県市川市",
-    "area_group": "市川・船橋",
+    "area_group": "千葉ベイ・東葛南",
     "priority": 2,
     "enabled": true
   },
@@ -228,24 +540,64 @@
     "source_name": "号外NET 船橋市（イベント）",
     "url": "https://funabashi.goguynet.jp/category/cat_event/",
     "default_area": "千葉県船橋市",
-    "area_group": "市川・船橋",
+    "area_group": "千葉ベイ・東葛南",
     "priority": 2,
     "enabled": true
   },
   {
-    "source_name": "号外NET 足立区（イベント）",
-    "url": "https://adachi.goguynet.jp/category/cat_event/",
-    "default_area": "東京都足立区",
-    "area_group": "葛飾・足立",
+    "source_name": "号外NET 鎌ケ谷市・白井市・印西市（イベント）",
+    "url": "https://kamagaya-shiroi-inzai.goguynet.jp/category/cat_event/",
+    "default_area": "千葉県印西市",
+    "area_group": "千葉ベイ・東葛南",
     "priority": 2,
-    "enabled": false
+    "enabled": true
   },
   {
-    "source_name": "号外NET つくば市（イベント）",
-    "url": "https://tsukuba.goguynet.jp/category/cat_event/",
-    "default_area": "茨城県つくば市",
-    "area_group": "守谷・つくば",
+    "source_name": "号外NET 千葉市（イベント）",
+    "url": "https://chiba.goguynet.jp/category/cat_event/",
+    "default_area": "千葉県千葉市",
+    "area_group": "千葉ベイ・東葛南",
     "priority": 2,
-    "enabled": false
+    "enabled": true
+  },
+  {
+    "source_name": "千葉県公式観光（まるごとe!ちば）・イベント",
+    "url": "https://maruchiba.jp/event/",
+    "default_area": "千葉県",
+    "area_group": "広域観光・大型公園",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "埼玉県公式観光（ちょこたび埼玉）・イベント",
+    "url": "https://chocotabi-saitama.jp/event/",
+    "default_area": "埼玉県",
+    "area_group": "広域観光・大型公園",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "茨城県公式観光（いばらきガイド）・イベント",
+    "url": "https://www.ibarakiguide.jp/",
+    "default_area": "茨城県",
+    "area_group": "広域観光・大型公園",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "東武動物公園・イベント",
+    "url": "https://www.tobuzoo.com/event/",
+    "default_area": "埼玉県南埼玉郡宮代町須賀110",
+    "area_group": "広域観光・大型公園",
+    "priority": 1,
+    "enabled": true
+  },
+  {
+    "source_name": "葛西臨海水族園・イベント",
+    "url": "https://www.tokyo-zoo.net/kasai/index.html",
+    "default_area": "東京都江戸川区臨海町6-2-3",
+    "area_group": "広域観光・大型公園",
+    "priority": 1,
+    "enabled": true
   }
 ]
