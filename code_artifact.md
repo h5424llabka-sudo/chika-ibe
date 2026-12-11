@@ -147,8 +147,8 @@ create index if not exists events_date_idx on public.events (start_date, end_dat
 4. **表示切替 ＆ 詳細モーダル ＆ お気に入り ＆ PWA ＆ セキュリティ対策:**
    * リスト表示（カード形式・直線距離と自転車/車移動時間目安を表示、表示切替時は再通信なし）
    * マップ表示（Leaflet.js 上に自宅ピン・連番イベントピンを描画、同一座標の複数イベントは「N件」まとめピン＋スクロール可能ポップアップへ自動集約）
-   * 詳細モーダル（Googleマップ経路案内リンク、公式サイトリンク、雨天対応・概要表示、お気に入り保存ボタン）
-   * お気に入り（ブックマーク）機能（`localStorage` キー `chika_ibe_favorites_v1` へ保存、カード／詳細モーダルで切替、検索結果バーの「お気に入り」トグルで絞り込み）
+   * 詳細モーダル（Googleマップ経路案内リンク、Googleカレンダー登録リンク、公式サイトリンク、雨天対応・概要、情報元ドメイン＆最終更新日時、共有ボタン＋`?event=`ディープリンク、お気に入り保存ボタン、非表示ボタン）
+   * お気に入り・非表示機能（`localStorage` キー `chika_ibe_favorites_v1` / `chika_ibe_hidden_v1` へ保存、お気に入り絞り込みトグル・非表示復元ボタン対応）
    * PWA対応（`manifest.json`・`sw.js`・`icons/` によるホーム画面インストールおよびオフラインシェル対応）
    * 公開画面ヘッダーのDB接続バッジ整理（通常Live DB接続時は非表示、`?debug=1` またはデモモード時のみヘッダー表示、フッターに「DB接続設定」導線を配置）
    * XSS対策（HTMLエスケープ・イベント委譲・`http(s)://` URL検証）および Supabase URL の末尾 `/rest/v1` 自動正規化
@@ -176,18 +176,19 @@ create index if not exists events_date_idx on public.events (start_date, end_dat
 1. **巡回対象ロード ＆ HTML取得・クリーニング (`load_crawl_targets` / `fetch_and_clean_html`):**
    * `crawl_targets.json` から `enabled: true` の巡回対象を読み込み（`--target` で部分絞り込み可）。
    * `requests` + `BeautifulSoup4` で不要タグ（`script`, `style`, `nav`, `footer`, `header`, `aside` 等）を除去。
-   * 残存する `<a href="...">` を `[リンクテキスト](絶対URL)` 形式に変換したうえで、最大12,000文字の本文テキストを抽出し、個別詳細ページURL（`detail_url`）の抽出精度を確保。
+   * 残存する `<a href="...">` を `[リンクテキスト](絶対URL)` 形式に変換したうえで、本文コンテナ（`main` / `.mainCenter` 等）から最大16,000文字の本文テキストを抽出し、個別詳細ページURL（`detail_url`）の抽出精度を確保。
 2. **差分クロールキャッシュ判定 (`should_skip_by_cache`):**
    * 抽出本文の SHA-256 ハッシュを `.crawl_state.json`（GitHub Actions の `actions/cache@v4` で永続化）と照合。
    * 前回と内容が同一かつ `CRAWL_CACHE_REFRESH_DAYS`（既定3日）以内であれば Gemini API 呼び出しをスキップし、無料枠クォータと実行時間を節約（`--force` または手動実行の `force_refresh` で強制再抽出可）。
 3. **Gemini API 構造化抽出 (`extract_events_with_gemini`):**
    * 基準日は日本時間（JST / UTC+9）で算出（GitHub Actions の UTC 環境での1日ズレを防止）。
    * `google-genai` SDK の Structured Outputs (`response_schema=ExtractedEventList`) を使用。
-   * 混雑エラー（`503 UNAVAILABLE` / `429`）発生時は指数バックオフ（5秒→10秒→20秒）でリトライし、環境変数 `GEMINI_MODELS`（未設定時は `gemini-3.8-flash` → `gemini-3.5-flash` → `gemini-3.5-flash-lite`）の順でモデルをフォールバック。
+   * 25秒タイムアウト・2回リトライ・混雑モデルの自動後回し機能を備え、環境変数 `GEMINI_MODELS`（未設定時は `gemini-3.8-flash` → `gemini-3.5-flash` → `gemini-3.5-flash-lite`）の順でフォールバック。
    * 1サイトあたり最大15件を抽出。
-4. **レコード単位バリデーション ＆ ジオコーディング (`validate_and_normalize_event` / `geocode_with_gsi`):**
+4. **2段階詳細補完・バリデーション・ジオコーディング (`enrich_event_from_detail_page` / `validate_and_normalize_event` / `geocode_with_gsi`):**
    * 日付形式（`YYYY-MM-DD`）・期間整合性（`end_date >= start_date`）・過去イベント除外（`end_date >= JST当日`）・時刻形式（`HH:MM`、不明時は推測せず `null`）・URLスキーム（`http/https`）を1件ずつ検証し、不正レコードのみ安全にスキップ・補正。
-   * まず `venues.json` の主要施設ローカル座標辞書（約78施設）を照合し、未登録会場のみ 住所 → `デフォルトエリア + 会場名` → `デフォルトエリア` の優先順で国土地理院APIへ問い合わせ（エリア代表点へのフォールバック時は `[WARN]` ログを出力）。
+   * 時刻や詳細住所が欠けているイベントで個別詳細URLがある場合は、LLM消費ゼロの2段階詳細ページ解析（1実行あたり最大25件、`CRAWL_MAX_DETAIL_ENRICH` で調整可）で時刻・番地付き住所・雨天対応・タグを自動補完。
+   * まず `venues.json` の主要施設ローカル座標辞書（約104施設）を照合し、未登録会場のみ 住所 → `デフォルトエリア + 会場名` → `デフォルトエリア` の優先順で国土地理院APIへ問い合わせ（エリア代表点へのフォールバック時は `[WARN]` ログを出力）。
    * 同一バッチ内で `_GEOCODE_CACHE` により重複リクエストを削減。
 5. **クロスソース重複名寄せ・Upsert・過去データ自動削除 (`deduplicate_records` / `upsert_to_supabase` / `cleanup_past_events`):**
    * `title` / `venue_name` を NFKC 正規化＋記号/空白除去（`normalize_key_text`）した上で `evt_{YYYYMMDD}_{sha256[:12]}` の決定論的IDを生成。

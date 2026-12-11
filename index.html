@@ -212,9 +212,12 @@
 
       <!-- 3行目：こだわり条件タグ（複数選択可） -->
       <div>
-        <div class="flex items-center justify-between mb-1.5">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
           <label class="text-xs font-bold text-slate-500">こだわり条件（複数選択可・すべて一致）</label>
-          <button type="button" id="resetFiltersBtn" class="text-xs text-brand-600 hover:text-brand-700 font-semibold hidden">条件をリセット</button>
+          <div class="flex items-center gap-3">
+            <button type="button" id="restoreHiddenBtn" class="text-xs text-slate-500 hover:text-slate-700 underline underline-offset-2 font-medium hidden">非表示を戻す</button>
+            <button type="button" id="resetFiltersBtn" class="text-xs text-brand-600 hover:text-brand-700 font-semibold hidden">条件をリセット</button>
+          </div>
         </div>
         <div class="flex flex-wrap gap-2" id="tagFilterGroup">
           <button type="button" data-tag="子ども向け" class="tag-btn px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">子ども向け</button>
@@ -462,11 +465,17 @@
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
         <span id="modalCategoryBadge" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-50 text-brand-700">カテゴリ</span>
         <div class="flex items-center gap-1.5">
+          <button id="modalShareBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 transition" title="このイベントを共有">
+            <span>共有</span>
+          </button>
           <button id="modalFavBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition" aria-pressed="false" title="お気に入りに保存">
             <svg id="modalFavIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
             </svg>
             <span id="modalFavLabel">保存</span>
+          </button>
+          <button id="modalHideBtn" type="button" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-medium border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition" title="このイベントを一覧から非表示にする">
+            <span>非表示</span>
           </button>
           <button id="closeDetailModalBtn" type="button" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
@@ -520,18 +529,21 @@
         <div class="border-t border-slate-100 pt-3">
           <h3 class="text-xs font-bold text-slate-500 mb-1">イベント概要</h3>
           <p id="modalDescription" class="text-sm text-slate-700 leading-relaxed"></p>
+          <p id="modalSourceMeta" class="hidden text-[11px] text-slate-400 mt-3 pt-2 border-t border-slate-100"></p>
         </div>
       </div>
 
       <!-- アクションフッター -->
-      <div class="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row gap-2 shrink-0">
-        <a id="modalGmapLink" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-xs transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
-          </svg>
-          Googleマップで経路を見る
-        </a>
-        <a id="modalSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-sm font-semibold transition">
+      <div class="p-4 bg-slate-50 border-t border-slate-200 space-y-2 shrink-0">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <a id="modalGmapLink" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-xs transition">
+            Googleマップで経路を見る
+          </a>
+          <a id="modalGcalLink" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-xs transition">
+            Googleカレンダーに追加
+          </a>
+        </div>
+        <a id="modalSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="w-full flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs sm:text-sm font-semibold transition">
           公式案内ページを開く
         </a>
       </div>
@@ -885,6 +897,7 @@
     const STORAGE_KEY = 'chika_ibe_origin_v1';
     const SUPABASE_CONFIG_KEY = 'chika_ibe_supabase_config_v1';
     const FAVORITES_STORAGE_KEY = 'chika_ibe_favorites_v1';
+    const HIDDEN_STORAGE_KEY = 'chika_ibe_hidden_v1';
 
     let supabaseClient = null;
     let dbConfig = { url: '', anonKey: '' };
@@ -901,8 +914,10 @@
       selectedTags: [],
       favorites: new Set(),
       favoritesOnly: false,
+      hiddenEvents: new Set(),
       hideLongTerm: false,
       activeDetailEventId: null,
+      activeDetailEvent: null,
       sortBy: 'distance_asc',
       viewMode: 'list',
       fetchedEvents: [],
@@ -1227,6 +1242,205 @@
         : 'inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200/80';
     }
 
+    // ---------------------------------------------------------
+    // 3-d. 非表示（興味なし）管理 ＆ 共有・Googleカレンダー連携
+    // ---------------------------------------------------------
+    function loadHiddenFromStorage() {
+      try {
+        const raw = localStorage.getItem(HIDDEN_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            state.hiddenEvents = new Set(parsed.map(String));
+          }
+        }
+      } catch (e) {
+        console.warn('非表示設定読み込みエラー:', e);
+      }
+      updateRestoreHiddenBtn();
+    }
+
+    function saveHiddenToStorage() {
+      try {
+        localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(Array.from(state.hiddenEvents)));
+      } catch (e) {
+        console.warn('非表示設定保存エラー:', e);
+      }
+    }
+
+    function updateRestoreHiddenBtn() {
+      const btn = document.getElementById('restoreHiddenBtn');
+      if (!btn) return;
+      const cnt = state.hiddenEvents.size;
+      if (cnt > 0) {
+        btn.textContent = `非表示を戻す (${cnt}件)`;
+        btn.classList.remove('hidden');
+      } else {
+        btn.classList.add('hidden');
+      }
+    }
+
+    function hideEventById(eventId) {
+      if (!eventId) return;
+      state.hiddenEvents.add(eventId);
+      saveHiddenToStorage();
+      updateRestoreHiddenBtn();
+      closeDetailModal();
+      showToast('このイベントを非表示にしました');
+      renderApp({ refetch: false });
+    }
+
+    function restoreAllHiddenEvents() {
+      state.hiddenEvents.clear();
+      saveHiddenToStorage();
+      updateRestoreHiddenBtn();
+      showToast('非表示にしていたイベントをすべて戻しました');
+      renderApp({ refetch: false });
+    }
+
+    function buildEventShareUrl(eventId) {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set('event', eventId);
+        return u.toString();
+      } catch (e) {
+        return window.location.href;
+      }
+    }
+
+    function buildGoogleCalendarUrl(evt) {
+      const compact = (d) => String(d || '').replace(/-/g, '');
+      const addOneDay = (dateStr) => {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(y, m - 1, d + 1);
+        return `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}`;
+      };
+
+      const isSingleDay = !evt.endDate || evt.endDate === evt.date;
+      let datesParam = '';
+
+      if (isSingleDay && evt.startTime && /^\d{2}:\d{2}$/.test(evt.startTime)) {
+        const startCompact = `${compact(evt.date)}T${evt.startTime.replace(':', '')}00`;
+        let endTimeStr = evt.endTime;
+        if (!endTimeStr || !/^\d{2}:\d{2}$/.test(endTimeStr)) {
+          const [sh, sm] = evt.startTime.split(':').map(Number);
+          const eh = Math.min(23, sh + 2);
+          endTimeStr = `${String(eh).padStart(2, '0')}:${String(sm).padStart(2, '0')}`;
+        }
+        const endCompact = `${compact(evt.date)}T${endTimeStr.replace(':', '')}00`;
+        datesParam = `${startCompact}/${endCompact}`;
+      } else {
+        datesParam = `${compact(evt.date)}/${addOneDay(evt.endDate || evt.date)}`;
+      }
+
+      const locationText = [evt.venue, evt.address].filter(Boolean).join(' ');
+      const detailParts = [evt.description];
+      const safeSource = sanitizeHttpUrl(evt.sourceUrl);
+      if (safeSource) detailParts.push(`公式案内: ${safeSource}`);
+      detailParts.push(`ちかイベ: ${buildEventShareUrl(evt.id)}`);
+
+      const params = new URLSearchParams({
+        action: 'TEMPLATE',
+        text: evt.title || 'ローカルイベント',
+        dates: datesParam,
+        location: locationText,
+        details: detailParts.filter(Boolean).join('\n\n'),
+        ctz: 'Asia/Tokyo'
+      });
+      return `https://calendar.google.com/calendar/render?${params.toString()}`;
+    }
+
+    async function shareActiveEvent() {
+      const evt = state.activeDetailEvent;
+      if (!evt) return;
+
+      const shareUrl = buildEventShareUrl(evt.id);
+      const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
+      const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
+      const shareText = `【ちかイベ】${evt.title}\n日時: ${dateRangeText} ${timeRangeText}\n会場: ${evt.venue}${evt.address ? `（${evt.address}）` : ''}`;
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: evt.title,
+            text: shareText,
+            url: shareUrl
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      const copyPayload = `${shareText}\n${shareUrl}`;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(copyPayload);
+          showToast('イベント情報と共有URLをコピーしました');
+          return;
+        }
+      } catch (e) {}
+
+      const ta = document.createElement('textarea');
+      ta.value = copyPayload;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('イベント情報と共有URLをコピーしました');
+      } catch (e) {
+        showToast('共有URLのコピーに失敗しました');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function formatUpdatedAtJst(isoStr) {
+      if (!isoStr) return '';
+      const dt = new Date(isoStr);
+      if (isNaN(dt.getTime())) return '';
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      const hh = String(dt.getHours()).padStart(2, '0');
+      const mm = String(dt.getMinutes()).padStart(2, '0');
+      return `${y}/${m}/${d} ${hh}:${mm}`;
+    }
+
+    async function checkDeepLinkEvent() {
+      let eventId = '';
+      try {
+        eventId = new URLSearchParams(window.location.search).get('event') || '';
+      } catch (e) {}
+      if (!eventId) return;
+
+      let found = state.currentEvents.find(item => item.id === eventId)
+        || state.fetchedEvents.find(item => item.id === eventId)
+        || EVENTS_DATA.find(item => item.id === eventId);
+
+      if (!found && isLiveDbMode()) {
+        try {
+          const { data, error } = await supabaseClient
+            .from('events')
+            .select('*')
+            .eq('id', eventId)
+            .maybeSingle();
+          if (!error && data) {
+            found = normalizeDbRow(data);
+          }
+        } catch (e) {
+          console.warn('ディープリンクイベント取得エラー:', e);
+        }
+      }
+
+      if (found) {
+        openEventDetail(found.id, found);
+      } else {
+        showToast('共有されたイベントは終了したか見つかりませんでした');
+      }
+    }
+
     function openDbModal() {
       document.getElementById('supabaseUrlInput').value = dbConfig.url || DEFAULT_SUPABASE_URL || '';
       document.getElementById('supabaseKeyInput').value = dbConfig.anonKey || '';
@@ -1360,6 +1574,7 @@
           : '近隣駐車場または公共交通機関をご利用ください',
         description: row.summary || '地域で開催されるローカルイベントです。',
         sourceUrl: sanitizeHttpUrl(row.source_url),
+        updatedAt: row.updated_at || '',
         distance: typeof row.distance_km === 'number'
           ? row.distance_km
           : calculateDistanceKm(state.origin.lat, state.origin.lng, Number(row.lat), Number(row.lng))
@@ -1482,6 +1697,10 @@
 
     function applyClientFilterAndSort(baseEvents) {
       let events = Array.isArray(baseEvents) ? [...baseEvents] : [];
+
+      if (state.hiddenEvents.size > 0) {
+        events = events.filter(evt => !state.hiddenEvents.has(evt.id));
+      }
 
       if (state.hideLongTerm) {
         events = events.filter(evt => getEventDurationDays(evt.date, evt.endDate) <= 7);
@@ -1848,13 +2067,15 @@
     // ---------------------------------------------------------
     // 9. モーダル操作（詳細モーダル ＆ 起点設定モーダル ＆ 国土地理院API検索）
     // ---------------------------------------------------------
-    function openEventDetail(eventId) {
-      const evt = state.currentEvents.find(item => item.id === eventId)
+    function openEventDetail(eventId, directEvent = null) {
+      const evt = directEvent
+        || state.currentEvents.find(item => item.id === eventId)
         || state.fetchedEvents.find(item => item.id === eventId)
         || EVENTS_DATA.find(item => item.id === eventId);
       if (!evt) return;
 
       state.activeDetailEventId = evt.id;
+      state.activeDetailEvent = evt;
       updateModalFavButton(evt.id);
 
       const dist = typeof evt.distance === 'number'
@@ -1884,6 +2105,11 @@
       const gmapUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(state.origin.lat)},${encodeURIComponent(state.origin.lng)}&destination=${encodeURIComponent(evt.lat)},${encodeURIComponent(evt.lng)}`;
       document.getElementById('modalGmapLink').href = gmapUrl;
 
+      const gcalLink = document.getElementById('modalGcalLink');
+      if (gcalLink) {
+        gcalLink.href = buildGoogleCalendarUrl(evt);
+      }
+
       const sourceLink = document.getElementById('modalSourceLink');
       const safeSourceUrl = sanitizeHttpUrl(evt.sourceUrl);
       if (safeSourceUrl) {
@@ -1894,12 +2120,40 @@
         sourceLink.classList.add('hidden');
       }
 
+      const sourceMetaEl = document.getElementById('modalSourceMeta');
+      if (sourceMetaEl) {
+        const metaParts = [];
+        if (safeSourceUrl) {
+          try {
+            metaParts.push(`情報元: ${new URL(safeSourceUrl).hostname}`);
+          } catch (e) {}
+        }
+        const updatedText = formatUpdatedAtJst(evt.updatedAt);
+        if (updatedText) {
+          metaParts.push(`更新: ${updatedText}`);
+        }
+        if (metaParts.length > 0) {
+          sourceMetaEl.textContent = metaParts.join(' ／ ');
+          sourceMetaEl.classList.remove('hidden');
+        } else {
+          sourceMetaEl.classList.add('hidden');
+        }
+      }
+
       document.getElementById('detailModal').classList.remove('hidden');
     }
 
     function closeDetailModal() {
       state.activeDetailEventId = null;
+      state.activeDetailEvent = null;
       document.getElementById('detailModal').classList.add('hidden');
+      try {
+        const u = new URL(window.location.href);
+        if (u.searchParams.has('event')) {
+          u.searchParams.delete('event');
+          window.history.replaceState({}, '', u.toString());
+        }
+      } catch (e) {}
     }
 
     function openOriginModal() {
@@ -2003,6 +2257,7 @@
       loadSupabaseConfig();
       loadOriginFromStorage();
       loadFavoritesFromStorage();
+      loadHiddenFromStorage();
       initDateControls();
 
       // イベント委譲（XSS対策：インラインonclick廃止）
@@ -2029,6 +2284,16 @@
           toggleFavorite(state.activeDetailEventId);
         }
       });
+
+      document.getElementById('modalShareBtn').addEventListener('click', shareActiveEvent);
+
+      document.getElementById('modalHideBtn').addEventListener('click', () => {
+        if (state.activeDetailEventId) {
+          hideEventById(state.activeDetailEventId);
+        }
+      });
+
+      document.getElementById('restoreHiddenBtn').addEventListener('click', restoreAllHiddenEvents);
 
       document.getElementById('footerOpenDbBtn').addEventListener('click', openDbModal);
 
@@ -2293,8 +2558,10 @@
         if (e.target.id === 'detailModal') closeDetailModal();
       });
 
-      // 初回描画
-      renderApp();
+      // 初回描画 ＆ 共有ディープリンク確認
+      renderApp().then(() => {
+        checkDeepLinkEvent();
+      });
 
       // PWA Service Worker 登録（HTTPSまたはlocalhost環境のみ）
       if (

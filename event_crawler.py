@@ -51,6 +51,7 @@ CRAWL_STATE_FILE = BASE_DIR / ".crawl_state.json"
 JST = timezone(timedelta(hours=9))
 DEFAULT_CACHE_REFRESH_DAYS = 3
 DEFAULT_MAX_RUNTIME_SECONDS = 900  # 15分のソフト上限（GitHub Actions の強制キャンセル前に安全終了）
+DEFAULT_MAX_DETAIL_ENRICH = 25     # 2段階詳細ページ補完の1実行あたり最大件数（LLM消費ゼロ）
 
 
 def get_jst_today() -> date:
@@ -70,6 +71,13 @@ def get_max_runtime_seconds() -> int:
     if raw.isdigit() and int(raw) >= 60:
         return int(raw)
     return DEFAULT_MAX_RUNTIME_SECONDS
+
+
+def get_max_detail_enrich() -> int:
+    raw = os.environ.get("CRAWL_MAX_DETAIL_ENRICH", "").strip()
+    if raw.isdigit():
+        return int(raw)
+    return DEFAULT_MAX_DETAIL_ENRICH
 
 
 # ---------------------------------------------------------
@@ -855,6 +863,128 @@ def cleanup_duplicate_events_in_db(today: date) -> tuple[int, int]:
     return updated_count, deleted_count
 
 
+# ---------------------------------------------------------
+# 7-b. 2段階詳細クロール（LLM消費ゼロで時刻・住所・タグ・雨天対応を補完）
+# ---------------------------------------------------------
+def _to_24h(hour: int, ampm: Optional[str]) -> Optional[int]:
+    if ampm == "午後" and 1 <= hour <= 11:
+        hour += 12
+    elif ampm == "午前" and hour == 12:
+        hour = 0
+    return hour if 0 <= hour <= 23 else None
+
+
+def extract_detail_fields_from_text(detail_text: str) -> dict:
+    """個別詳細ページの本文テキストから開催時刻・住所・雨天対応・タグを正規表現で高速抽出する。"""
+    if not detail_text:
+        return {}
+    text = unicodedata.normalize("NFKC", detail_text)
+    result: dict = {}
+
+    # 1. 開催時刻レンジ抽出 (例: 10:00〜16:00 / 午前10時30分～午後4時 / 10時〜15時30分)
+    m_colon = re.search(
+        r"(午前|午後)?\s*(\d{1,2})\s*[:：]\s*(\d{2})\s*[〜～~\-－ーから]\s*(午前|午後)?\s*(\d{1,2})\s*[:：]\s*(\d{2})",
+        text,
+    )
+    if m_colon:
+        sh = _to_24h(int(m_colon.group(2)), m_colon.group(1))
+        sm = int(m_colon.group(3))
+        eh = _to_24h(int(m_colon.group(5)), m_colon.group(4))
+        em = int(m_colon.group(6))
+        if sh is not None and eh is not None and 0 <= sm <= 59 and 0 <= em <= 59:
+            result["start_time"] = f"{sh:02d}:{sm:02d}"
+            result["end_time"] = f"{eh:02d}:{em:02d}"
+    else:
+        m_jp = re.search(
+            r"(午前|午後)?\s*(\d{1,2})時(?:(\d{1,2})分)?\s*[〜～~\-－ーから]\s*(午前|午後)?\s*(\d{1,2})時(?:(\d{1,2})分)?",
+            text,
+        )
+        if m_jp:
+            sh = _to_24h(int(m_jp.group(2)), m_jp.group(1))
+            sm = int(m_jp.group(3) or 0)
+            eh = _to_24h(int(m_jp.group(5)), m_jp.group(4))
+            em = int(m_jp.group(6) or 0)
+            if sh is not None and eh is not None and 0 <= sm <= 59 and 0 <= em <= 59:
+                result["start_time"] = f"{sh:02d}:{sm:02d}"
+                result["end_time"] = f"{eh:02d}:{em:02d}"
+
+    # 2. 具体的な番地付き住所抽出（関東近県）
+    m_addr = re.search(
+        r"(?:千葉県|埼玉県|東京都|茨城県)[^\s、。）)」\]\n]{2,26}\d+[\d\-ー丁目番地号]{0,14}",
+        text,
+    )
+    if m_addr:
+        result["address"] = m_addr.group(0).strip("・、。")
+
+    # 3. 雨天時対応の一文抽出
+    for line in text.splitlines():
+        clean_line = line.strip()
+        if 4 <= len(clean_line) <= 60 and any(k in clean_line for k in ("雨天決行", "小雨決行", "雨天中止", "荒天中止", "雨天時")):
+            result["weather_policy"] = clean_line
+            break
+
+    # 4. こだわり条件タグ補完
+    inferred_tags: list[str] = []
+    if any(k in text for k in ("入場無料", "参加無料", "観覧無料", "入園無料")):
+        inferred_tags.append("入場無料")
+    if any(k in text for k in ("駐車場あり", "駐車場有", "無料駐車場", "専用駐車場")):
+        inferred_tags.append("駐車場あり")
+    if any(k in text for k in ("屋内開催", "雨天決行", "館内", "ホール", "センター")):
+        if any(k in text for k in ("屋内", "雨天決行", "雨でも安心")):
+            inferred_tags.append("屋内・雨天OK")
+    if any(k in text for k in ("予約不要", "申込不要", "申込み不要", "事前予約不要", "当日受付")):
+        inferred_tags.append("予約不要")
+    if any(k in text for k in ("子ども向け", "親子", "キッズ", "小学生", "幼児", "ファミリー")):
+        inferred_tags.append("子ども向け")
+    if inferred_tags:
+        result["tags"] = inferred_tags
+
+    return result
+
+
+def enrich_event_from_detail_page(normalized: dict, listing_url: str, default_area: str) -> bool:
+    """個別詳細URLがあるイベントの不足項目（時刻・詳細住所・雨天対応・タグ）を2段階取得で補完する。"""
+    detail_url = normalized.get("source_url") or ""
+    if not detail_url or detail_url.rstrip("/") == listing_url.rstrip("/"):
+        return False
+
+    needs_time = not normalized.get("start_time")
+    needs_addr = (normalized.get("address") or "").strip() == (default_area or "").strip()
+    needs_weather = normalized.get("weather_policy") == "詳細は公式サイトをご確認ください"
+    if not (needs_time or needs_addr or needs_weather):
+        return False
+
+    try:
+        detail_text = fetch_and_clean_html(detail_url, max_chars=8000)
+        time.sleep(0.25)
+    except Exception:
+        return False
+
+    extracted = extract_detail_fields_from_text(detail_text)
+    if not extracted:
+        return False
+
+    changed = False
+    if needs_time and extracted.get("start_time"):
+        normalized["start_time"] = extracted["start_time"]
+        if not normalized.get("end_time") and extracted.get("end_time"):
+            normalized["end_time"] = extracted["end_time"]
+        changed = True
+    if needs_addr and extracted.get("address"):
+        normalized["address"] = extracted["address"]
+        changed = True
+    if needs_weather and extracted.get("weather_policy"):
+        normalized["weather_policy"] = extracted["weather_policy"]
+        changed = True
+    if extracted.get("tags"):
+        before = list(normalized.get("tags") or [])
+        merged_tags = list(dict.fromkeys(before + extracted["tags"]))
+        if merged_tags != before:
+            normalized["tags"] = merged_tags
+            changed = True
+    return changed
+
+
 def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Optional[str] = None):
     if not os.environ.get("GEMINI_API_KEY"):
         raise RuntimeError("GitHub Secrets の GEMINI_API_KEY が未設定です。")
@@ -869,15 +999,18 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
     today = get_jst_today()
     refresh_days = get_cache_refresh_days()
     max_runtime_sec = get_max_runtime_seconds()
+    max_detail_enrich = get_max_detail_enrich()
     started_at = time.monotonic()
     crawl_state = load_crawl_state()
     candidate_models = get_candidate_models()
     model_failures: dict[str, int] = {}
+    detail_enrich_used = 0
+    detail_enrich_success = 0
 
     print(
         f"=== ちかイベ 自動収集バッチ開始 (基準日[JST]: {today.isoformat()}, "
         f"対象: {len(targets)}サイト, dry_run={dry_run}, force={force}, "
-        f"refresh_days={refresh_days}, max_runtime={max_runtime_sec}s) ==="
+        f"refresh_days={refresh_days}, max_runtime={max_runtime_sec}s, max_detail_enrich={max_detail_enrich}) ==="
     )
 
     all_db_records: list[dict] = []
@@ -941,6 +1074,16 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
             normalized = validate_and_normalize_event(ev, url, default_area, today)
             if not normalized:
                 continue
+
+            if (
+                detail_enrich_used < max_detail_enrich
+                and (time.monotonic() - started_at) < max_runtime_sec - 60
+                and (normalized.get("source_url") or "").rstrip("/") != url.rstrip("/")
+                and (not normalized.get("start_time") or normalized.get("address") == default_area)
+            ):
+                detail_enrich_used += 1
+                if enrich_event_from_detail_page(normalized, url, default_area):
+                    detail_enrich_success += 1
 
             coords = geocode_with_gsi(normalized["address"], normalized["venue_name"], default_area)
             if not coords:
@@ -1006,7 +1149,8 @@ def run_pipeline(dry_run: bool = False, force: bool = False, target_filter: Opti
     total_elapsed = int(time.monotonic() - started_at)
     print(
         f"\n=== 収集完了 (所要 {total_elapsed}秒): 抽出 {len(all_db_records)} 件 -> 重複統合後 {len(deduped_records)} 件 "
-        f"(Upsert累計: {total_upserted}件, キャッシュスキップ: {cache_skipped_count}サイト, エラー: {error_count}サイト, "
+        f"(Upsert累計: {total_upserted}件, 詳細補完: {detail_enrich_success}/{detail_enrich_used}件, "
+        f"キャッシュスキップ: {cache_skipped_count}サイト, エラー: {error_count}サイト, "
         f"時間中断: {stopped_by_time_budget}) ==="
     )
 
