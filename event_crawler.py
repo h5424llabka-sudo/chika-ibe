@@ -162,6 +162,23 @@ TagType = Literal[
     "予約不要",
 ]
 
+ScaleType = Literal[
+    "大規模",
+    "中規模",
+    "小規模",
+]
+
+SCALE_TAG_MAP: dict[str, str] = {
+    "大規模": "規模:大",
+    "中規模": "規模:中",
+    "小規模": "規模:小",
+}
+SCALE_TAG_PRIORITY: dict[str, int] = {
+    "規模:大": 3,
+    "規模:中": 2,
+    "規模:小": 1,
+}
+
 
 class ExtractedEvent(BaseModel):
     title: str = Field(description="イベント名")
@@ -173,6 +190,10 @@ class ExtractedEvent(BaseModel):
     address: str = Field(description="会場の住所（都道府県・市区町村から記載）")
     categories: list[CategoryType] = Field(description="該当するカテゴリ（1〜2個）")
     tags: list[TagType] = Field(default_factory=list, description="本文から読み取れるこだわり条件タグ")
+    scale: ScaleType = Field(
+        default="中規模",
+        description="イベント規模（大規模＝フェス・花火・大規模お祭り・クリスマスマーケット・大型イルミ・広域企画等、中規模＝通常の施設イベント・スタンプラリー・ホール公演等、小規模＝POPUP・体験販売会・単体キッチンカー・抽選会・公民館/図書館/児童館の講座等）",
+    )
     weather_policy: Optional[str] = Field(default="詳細は公式サイトをご確認ください", description="雨天時の対応")
     summary: str = Field(description="イベント内容の簡潔な要約（80〜140文字程度）")
     detail_url: Optional[str] = Field(default=None, description="個別詳細ページのURL（あれば）")
@@ -362,6 +383,10 @@ def extract_events_with_gemini(
 - 年（YYYY）の記載が省略されている日付（例：「12月12日(土)」）は、基準日を参考に最も適切な西暦年を補完してください（12月基準で1月〜2月開催なら翌年）。
 - 住所に都道府県・市区町村が書かれていない場合は、デフォルトエリア「{default_area}」を補完してください。
 - 本文中には `[リンクテキスト](絶対URL)` 形式でリンクが含まれています。各イベントの個別詳細ページURLがある場合は必ず `detail_url` にその絶対URLを設定してください（一覧ページURLや無関係なリンクは設定しないでください）。
+- `scale` は必ず「大規模」「中規模」「小規模」のいずれかで判定してください：
+  - `大規模`: フェスティバル・花火大会・大規模お祭り・クリスマスマーケット・大型イルミネーション・大型商業施設の目玉季節イベントや大型キャラコラボ・複数市や駅周辺の大規模企画など、遠方からもわざわざお出かけしたくなる規模
+  - `中規模`: 商業施設の通常催事・スタンプラリー・ホール公演・公園の中規模イベント・中規模マルシェなど
+  - `小規模`: 店頭の体験販売会・受注会・POP-UPショップ・期間限定出店・単体キッチンカー・抽選会・公民館/図書館/児童館の講座やおはなし会・小規模ギャラリー展示など
 - イベント情報が見当たらないページの場合は、空のリスト `events: []` を返してください。
 - ページURL: {source_url}
 
@@ -569,6 +594,74 @@ def sanitize_http_url(raw_url: Optional[str], fallback_url: str) -> str:
     return fallback_url
 
 
+_SMALL_SCALE_TITLE_RE = re.compile(
+    r"POP[\s\-・]*UP|ポップアップ|体験販売会|体験受注会|受注会|販売会|抽選会|自販機|"
+    r"期間限定オープン|期間限定出店|体験会|おはなし会|読み聞かせ|講習会|講座|相談会|教室|"
+    r"ハイハイレース|ずりばいレース|作陶展|キッチンカー出店|コーヒートラック|アンバサダー|"
+    r"授賞式|受賞者発表|絵画コンテスト|作品募集|イベント・催事カレンダー|盲導犬",
+    re.IGNORECASE,
+)
+_SMALL_SCALE_VENUE_RE = re.compile(
+    r"図書館|公民館|児童館|児童センター|福祉会館|ギャラリー|生涯学習センター|保健センター|コミュニティ"
+)
+_LARGE_SCALE_TITLE_RE = re.compile(
+    r"フェスティバル|フェスタ|フェス\b|花火大会|大花火|まつり|祭り|クリスマスマーケット|"
+    r"イルミネーション|ライトアップ|アイスパーク|スケートリンク|カキ小屋|牡蠣奉行|"
+    r"周遊|デジタル.*ラリー|スポットラリー|周年.*(?:イベント|WEEK|お祝い|フェスタ|フェス)|"
+    r"ドラえもん|ポケモン|こち亀|LaLaCity Christmas|大感謝祭|万博|カーニバル|パレード",
+    re.IGNORECASE,
+)
+_LARGE_SCALE_SUMMARY_RE = re.compile(
+    r"大規模|最大級|約?\d{2,3}店舗|約?\d{2,3}ブース|数万球|万球|打ち上げ|花火"
+)
+_LARGE_SCALE_VENUE_RE = re.compile(
+    r"アンデルセン公園|森のまち広場|イオンレイクタウン|ららぽーと|アリオ|おおたかの森S|柏の葉|"
+    r"道の駅しょうなん|駅周辺|幕張メッセ|競技場|スタジアム|大ホール|文化会館|公園"
+)
+
+
+def estimate_event_scale(title: str, venue_name: str = "", summary: str = "") -> str:
+    """タイトル・会場・概要からイベント規模（大規模/中規模/小規模）をルールベースで推定する。"""
+    t = title or ""
+    v = venue_name or ""
+    s = summary or ""
+    if _SMALL_SCALE_TITLE_RE.search(t):
+        return "小規模"
+    if _SMALL_SCALE_VENUE_RE.search(v) and not _LARGE_SCALE_TITLE_RE.search(t):
+        return "小規模"
+    if _LARGE_SCALE_TITLE_RE.search(t):
+        return "大規模"
+    if _LARGE_SCALE_SUMMARY_RE.search(s):
+        return "大規模"
+    if _LARGE_SCALE_VENUE_RE.search(v) and re.search(r"クリスマス|マーケット|マルシェ|フェスタ|フェス|イルミ|スペシャル", t):
+        return "大規模"
+    return "中規模"
+
+
+def apply_scale_tag(tags: list[str], scale: Optional[str]) -> list[str]:
+    """通常タグを保ったまま、単一の規模メタタグ（規模:大 / 規模:中 / 規模:小）を付与する。"""
+    cleaned = [t for t in tags if t not in SCALE_TAG_PRIORITY]
+    tag = SCALE_TAG_MAP.get(scale or "", "規模:中")
+    return list(dict.fromkeys(cleaned + [tag]))
+
+
+def _normalize_merged_tags(tags: list[str]) -> list[str]:
+    """統合後タグ配列から重複する規模メタタグを最上位1件へ正規化する。"""
+    normal: list[str] = []
+    best_scale_tag: Optional[str] = None
+    best_prio = 0
+    for t in tags:
+        if t in SCALE_TAG_PRIORITY:
+            if SCALE_TAG_PRIORITY[t] > best_prio:
+                best_prio = SCALE_TAG_PRIORITY[t]
+                best_scale_tag = t
+        elif t not in normal:
+            normal.append(t)
+    if best_scale_tag:
+        normal.append(best_scale_tag)
+    return normal
+
+
 def validate_and_normalize_event(
     ev: ExtractedEvent,
     source_url: str,
@@ -603,6 +696,10 @@ def validate_and_normalize_event(
     end_time = normalize_time_str(ev.end_time)
     address = (ev.address or "").strip() or default_area
     resolved_url = sanitize_http_url(ev.detail_url, source_url)
+    summary = (ev.summary or "").strip()
+    raw_scale = getattr(ev, "scale", None)
+    resolved_scale = raw_scale if raw_scale in SCALE_TAG_MAP else estimate_event_scale(title, venue_name, summary)
+    normalized_tags = apply_scale_tag(list(ev.tags) if ev.tags else [], resolved_scale)
 
     return {
         "title": title,
@@ -613,9 +710,9 @@ def validate_and_normalize_event(
         "venue_name": venue_name,
         "address": address,
         "categories": list(dict.fromkeys(ev.categories)) if ev.categories else ["商業施設イベント"],
-        "tags": list(dict.fromkeys(ev.tags)) if ev.tags else [],
+        "tags": normalized_tags,
         "weather_policy": (ev.weather_policy or "").strip() or "詳細は公式サイトをご確認ください",
-        "summary": (ev.summary or "").strip(),
+        "summary": summary,
         "source_url": resolved_url,
     }
 
@@ -671,7 +768,7 @@ def _merge_duplicate_records(primary: dict, secondary: dict) -> dict:
     if len(secondary.get("summary") or "") > len(merged.get("summary") or "") and not merged.get("summary"):
         merged["summary"] = secondary["summary"]
 
-    merged["tags"] = list(dict.fromkeys((merged.get("tags") or []) + (secondary.get("tags") or [])))
+    merged["tags"] = _normalize_merged_tags((merged.get("tags") or []) + (secondary.get("tags") or []))
     merged["categories"] = list(dict.fromkeys((merged.get("categories") or []) + (secondary.get("categories") or [])))[:2]
     return merged
 
@@ -1152,6 +1249,7 @@ def parse_nagareyama_event_js(
 
         rel_url = str(item.get("url") or "").strip()
         source_url = sanitize_http_url(rel_url, f"{NAGAREYAMA_BASE_URL}/event_calendar.html")
+        inferred_scale = estimate_event_scale(title, venue_name, summary)
 
         results.append(
             {
@@ -1163,7 +1261,7 @@ def parse_nagareyama_event_js(
                 "venue_name": venue_name,
                 "address": address,
                 "categories": mapped_categories,
-                "tags": list(dict.fromkeys(tags)),
+                "tags": apply_scale_tag(tags, inferred_scale),
                 "weather_policy": "屋内開催（詳細は公式ページをご確認ください）" if "屋内・雨天OK" in tags else "詳細は公式サイトをご確認ください",
                 "summary": summary,
                 "source_url": source_url,

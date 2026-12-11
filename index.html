@@ -246,6 +246,12 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+        <!-- 大規模イベントのみトグル -->
+        <button type="button" id="largeOnlyBtn" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 transition shadow-2xs" aria-pressed="false" title="お祭り・フェス・大規模マーケット・大型イルミネーションなど大規模イベントだけに絞り込みます">
+          <span aria-hidden="true">★</span>
+          <span>大規模のみ</span>
+        </button>
+
         <!-- 長期イベントを隠すトグル（8日以上の長期展示・イルミ等を非表示） -->
         <button type="button" id="hideLongTermBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 transition shadow-2xs" aria-pressed="false" title="8日以上続く長期展示・イルミネーション等を非表示にして、単発・週末限定イベントを探しやすくします">
           <span>単発・短期のみ</span>
@@ -267,6 +273,7 @@
           </svg>
           <select id="sortSelect" class="text-xs sm:text-sm font-semibold text-slate-800 bg-transparent focus:outline-none pr-1">
             <option value="distance_asc">自宅から近い順</option>
+            <option value="scale_first">大規模イベント優先</option>
             <option value="start_asc">開始時間が早い順</option>
             <option value="end_asc">終了時間が近い順</option>
           </select>
@@ -503,7 +510,10 @@
 
         <div class="relative z-10 flex items-center gap-3">
           <div id="modalHeroIcon" class="w-11 h-11 rounded-2xl bg-white/25 border border-white/40 backdrop-blur-xs flex items-center justify-center text-white shadow-xs shrink-0"></div>
-          <div id="modalHeroSubtitle" class="text-xs font-extrabold text-white tracking-wide drop-shadow-2xs">地域イベント</div>
+          <div class="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+            <div id="modalHeroSubtitle" class="text-xs font-extrabold text-white tracking-wide drop-shadow-2xs">地域イベント</div>
+            <span id="modalScaleBadge" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-white/20 text-white border border-white/30">標準・中規模</span>
+          </div>
         </div>
       </div>
 
@@ -1005,6 +1015,7 @@
       favoritesOnly: false,
       hiddenEvents: new Set(),
       hideLongTerm: false,
+      largeOnly: false,
       activeDetailEventId: null,
       activeDetailEvent: null,
       sortBy: 'distance_asc',
@@ -1199,6 +1210,7 @@
           category: state.category,
           selectedTags: state.selectedTags,
           hideLongTerm: state.hideLongTerm,
+          largeOnly: state.largeOnly,
           sortBy: state.sortBy
         }));
       } catch (e) {
@@ -1227,6 +1239,7 @@
       });
 
       updateHideLongTermUi();
+      updateLargeOnlyUi();
     }
 
     function loadFilterPreferences() {
@@ -1250,7 +1263,10 @@
             if (typeof parsed.hideLongTerm === 'boolean') {
               state.hideLongTerm = parsed.hideLongTerm;
             }
-            if (['distance_asc', 'start_asc', 'end_asc'].includes(parsed.sortBy)) {
+            if (typeof parsed.largeOnly === 'boolean') {
+              state.largeOnly = parsed.largeOnly;
+            }
+            if (['distance_asc', 'scale_first', 'start_asc', 'end_asc'].includes(parsed.sortBy)) {
               state.sortBy = parsed.sortBy;
             }
           }
@@ -1277,6 +1293,17 @@
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border bg-amber-500 text-white border-amber-500 hover:bg-amber-600 transition shadow-2xs';
       } else {
         btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 transition shadow-2xs';
+      }
+    }
+
+    function updateLargeOnlyUi() {
+      const btn = document.getElementById('largeOnlyBtn');
+      if (!btn) return;
+      btn.setAttribute('aria-pressed', String(state.largeOnly));
+      if (state.largeOnly) {
+        btn.className = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold border bg-amber-400 text-slate-950 border-amber-500 hover:bg-amber-500 transition shadow-2xs';
+      } else {
+        btn.className = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 transition shadow-2xs';
       }
     }
 
@@ -1722,8 +1749,64 @@
       return Array.from(new Set([uiCategory, ...parts]));
     }
 
+    const SCALE_TAG_TO_LEVEL = {
+      '規模:大': 'large',
+      '規模:中': 'medium',
+      '規模:小': 'small'
+    };
+    const SCALE_RANK = { large: 3, medium: 2, small: 1 };
+    const SMALL_SCALE_TITLE_RE = /POP[\s\-・]*UP|ポップアップ|体験販売会|体験受注会|受注会|販売会|抽選会|自販機|期間限定オープン|期間限定出店|体験会|おはなし会|読み聞かせ|講習会|講座|相談会|教室|ハイハイレース|ずりばいレース|作陶展|キッチンカー出店|コーヒートラック|アンバサダー|授賞式|受賞者発表|絵画コンテスト|作品募集|イベント・催事カレンダー|盲導犬/i;
+    const SMALL_SCALE_VENUE_RE = /図書館|公民館|児童館|児童センター|福祉会館|ギャラリー|生涯学習センター|保健センター|コミュニティ/;
+    const LARGE_SCALE_TITLE_RE = /フェスティバル|フェスタ|フェス\b|花火大会|大花火|まつり|祭り|クリスマスマーケット|イルミネーション|ライトアップ|アイスパーク|スケートリンク|カキ小屋|牡蠣奉行|周遊|デジタル.*ラリー|スポットラリー|周年.*(?:イベント|WEEK|お祝い|フェスタ|フェス)|ドラえもん|ポケモン|こち亀|LaLaCity Christmas|大感謝祭|万博|カーニバル|パレード/i;
+    const LARGE_SCALE_SUMMARY_RE = /大規模|最大級|約?\d{2,3}店舗|約?\d{2,3}ブース|数万球|万球|打ち上げ|花火/;
+    const LARGE_SCALE_VENUE_RE = /アンデルセン公園|森のまち広場|イオンレイクタウン|ららぽーと|アリオ|おおたかの森S|柏の葉|道の駅しょうなん|駅周辺|幕張メッセ|競技場|スタジアム|大ホール|文化会館|公園/;
+
+    function resolveEventScale(rawTags, title = '', venue = '', summary = '') {
+      const tags = Array.isArray(rawTags) ? rawTags : [];
+      for (const t of tags) {
+        if (SCALE_TAG_TO_LEVEL[t]) return SCALE_TAG_TO_LEVEL[t];
+      }
+      const t = String(title || '');
+      const v = String(venue || '');
+      const s = String(summary || '');
+      if (SMALL_SCALE_TITLE_RE.test(t)) return 'small';
+      if (SMALL_SCALE_VENUE_RE.test(v) && !LARGE_SCALE_TITLE_RE.test(t)) return 'small';
+      if (LARGE_SCALE_TITLE_RE.test(t)) return 'large';
+      if (LARGE_SCALE_SUMMARY_RE.test(s)) return 'large';
+      if (LARGE_SCALE_VENUE_RE.test(v) && /クリスマス|マーケット|マルシェ|フェスタ|フェス|イルミ|スペシャル/.test(t)) return 'large';
+      return 'medium';
+    }
+
+    function getScaleMeta(scale) {
+      if (scale === 'large') {
+        return {
+          level: 'large',
+          cardBadgeHtml: '<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-300 text-slate-950 border border-amber-100 shadow-xs shrink-0">★ 大規模</span>',
+          modalLabel: '★ 大規模イベント',
+          modalClass: 'px-2.5 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-300 text-slate-950 border border-amber-100 shadow-xs'
+        };
+      }
+      if (scale === 'small') {
+        return {
+          level: 'small',
+          cardBadgeHtml: '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/25 text-white/95 border border-white/25 backdrop-blur-xs shrink-0">小規模・身近</span>',
+          modalLabel: '小規模・身近',
+          modalClass: 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/25 text-white/95 border border-white/25'
+        };
+      }
+      return {
+        level: 'medium',
+        cardBadgeHtml: '',
+        modalLabel: '標準・中規模',
+        modalClass: 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-white/20 text-white border border-white/30'
+      };
+    }
+
     function normalizeDbRow(row) {
       const catList = Array.isArray(row.categories) && row.categories.length > 0 ? row.categories : ['イベント'];
+      const rawTags = Array.isArray(row.tags) ? row.tags : [];
+      const scale = resolveEventScale(rawTags, row.title, row.venue_name, row.summary);
+      const visibleTags = rawTags.filter(t => !SCALE_TAG_TO_LEVEL[t]);
       return {
         id: String(row.id ?? ''),
         title: row.title || '名称未設定イベント',
@@ -1737,9 +1820,10 @@
         lng: Number(row.lng),
         category: catList[0],
         categories: catList,
-        tags: Array.isArray(row.tags) ? row.tags : [],
+        tags: visibleTags,
+        scale,
         weatherPolicy: row.weather_policy || '詳細は公式サイトをご確認ください',
-        parking: (Array.isArray(row.tags) && row.tags.includes('駐車場あり'))
+        parking: visibleTags.includes('駐車場あり')
           ? '駐車場あり（詳細は案内を確認）'
           : '近隣駐車場または公共交通機関をご利用ください',
         description: row.summary || '地域で開催されるローカルイベントです。',
@@ -1756,7 +1840,8 @@
       const wk = getUpcomingWeekendInfo();
       const enriched = EVENTS_DATA.map(evt => {
         const distance = calculateDistanceKm(state.origin.lat, state.origin.lng, evt.lat, evt.lng);
-        return { ...evt, endDate: evt.endDate || evt.date, distance };
+        const scale = evt.scale || resolveEventScale(evt.tags, evt.title, evt.venue, evt.description);
+        return { ...evt, endDate: evt.endDate || evt.date, scale, distance };
       });
 
       return enriched.filter(evt => {
@@ -1901,6 +1986,10 @@
         events = events.filter(evt => getEventDurationDays(evt.date, evt.endDate) <= 7);
       }
 
+      if (state.largeOnly) {
+        events = events.filter(evt => evt.scale === 'large');
+      }
+
       if (state.area && state.area !== 'all') {
         events = events.filter(evt => extractMunicipality(evt.address) === state.area);
       }
@@ -1920,6 +2009,10 @@
       events.sort((a, b) => {
         if (state.sortBy === 'distance_asc') {
           return a.distance - b.distance;
+        } else if (state.sortBy === 'scale_first') {
+          const ra = SCALE_RANK[a.scale] || 2;
+          const rb = SCALE_RANK[b.scale] || 2;
+          return (rb - ra) || (a.distance - b.distance);
         } else if (state.sortBy === 'start_asc') {
           return (a.startTime || '99:99').localeCompare(b.startTime || '99:99') || a.distance - b.distance;
         } else if (state.sortBy === 'end_asc') {
@@ -2077,11 +2170,13 @@
         const periodBadgeHtml = durationDays > 7
           ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/50 text-white backdrop-blur-xs shrink-0">長期開催</span>'
           : durationDays > 1
-            ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-300 text-slate-900 shrink-0 shadow-2xs">期間開催</span>'
+            ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white/90 text-slate-800 shrink-0 shadow-2xs">期間開催</span>'
             : '';
         const endingSoonBadgeHtml = isEndingSoon
           ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-600 text-white border border-white/40 shrink-0 shadow-2xs">終了間近</span>'
           : '';
+        const scaleMeta = getScaleMeta(evt.scale);
+        const headerBadgesHtml = [scaleMeta.cardBadgeHtml, periodBadgeHtml, endingSoonBadgeHtml].filter(Boolean).join('');
         const isFav = state.favorites.has(evt.id);
         const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
         const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
@@ -2127,8 +2222,8 @@
                     <div class="text-xs font-extrabold text-white tracking-wide drop-shadow-2xs truncate">
                       ${escapeHtml(visual.subtitle)}
                     </div>
-                    ${(periodBadgeHtml || endingSoonBadgeHtml)
-                      ? `<div class="flex items-center gap-1.5 flex-wrap">${periodBadgeHtml}${endingSoonBadgeHtml}</div>`
+                    ${headerBadgesHtml
+                      ? `<div class="flex items-center gap-1.5 flex-wrap">${headerBadgesHtml}</div>`
                       : ''}
                   </div>
                 </div>
@@ -2229,9 +2324,15 @@
           const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
           const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
 
+          const scalePrefix = evt.scale === 'large'
+            ? '<span style="background:#fcd34d;color:#0f172a;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:bold;margin-right:4px;">★大規模</span>'
+            : evt.scale === 'small'
+              ? '<span style="background:#e2e8f0;color:#475569;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:bold;margin-right:4px;">小規模</span>'
+              : '';
+
           const popupHtml = `
             <div style="min-width:190px;font-family:sans-serif;">
-              <div style="font-size:11px;color:${pinVisual.accent};font-weight:bold;">約 ${evt.distance.toFixed(1)} km・${escapeHtml(evt.category)}</div>
+              <div style="font-size:11px;color:${pinVisual.accent};font-weight:bold;">${scalePrefix}約 ${evt.distance.toFixed(1)} km・${escapeHtml(evt.category)}</div>
               <div style="font-size:13px;font-weight:bold;margin:3px 0;color:#0f172a;">${escapeHtml(evt.title)}</div>
               <div style="font-size:11px;color:#475569;margin-bottom:2px;">${escapeHtml(dateRangeText)} ${escapeHtml(timeRangeText)}</div>
               <div style="font-size:11px;color:#475569;margin-bottom:6px;">@ ${escapeHtml(evt.venue)}</div>
@@ -2257,9 +2358,14 @@
           const itemsHtml = group.items.map(({ evt, rank }) => {
             const dateRangeText = formatEventDateRange(evt.date, evt.endDate);
             const timeRangeText = formatEventTimeRange(evt.startTime, evt.endTime);
+            const miniScale = evt.scale === 'large'
+              ? '<span style="background:#fcd34d;color:#0f172a;padding:0 4px;border-radius:4px;font-size:9px;font-weight:bold;margin-right:3px;">★大規模</span>'
+              : evt.scale === 'small'
+                ? '<span style="background:#e2e8f0;color:#475569;padding:0 4px;border-radius:4px;font-size:9px;font-weight:bold;margin-right:3px;">小規模</span>'
+                : '';
             return `
               <div style="padding:7px 0;border-top:1px solid #e2e8f0;">
-                <div style="font-size:10px;color:#4f46e5;font-weight:bold;">#${rank}・${escapeHtml(evt.category)}</div>
+                <div style="font-size:10px;color:#4f46e5;font-weight:bold;">${miniScale}#${rank}・${escapeHtml(evt.category)}</div>
                 <div style="font-size:12px;font-weight:bold;color:#0f172a;margin:2px 0;">${escapeHtml(evt.title)}</div>
                 <div style="font-size:10px;color:#475569;margin-bottom:5px;">${escapeHtml(dateRangeText)} ${escapeHtml(timeRangeText)}</div>
                 <button type="button" class="open-detail-btn" data-event-id="${escapeHtml(evt.id)}" style="background:#4f46e5;color:#fff;border:none;padding:4px 8px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;width:100%;">
@@ -2372,6 +2478,7 @@
         state.selectedTags.length > 0 ||
         state.favoritesOnly ||
         state.hideLongTerm ||
+        state.largeOnly ||
         state.keyword.trim() !== '';
       document.getElementById('resetFiltersBtn').classList.toggle('hidden', !hasActiveFilter);
 
@@ -2431,6 +2538,12 @@
       if (heroBgIcon) heroBgIcon.innerHTML = modalVisual.bgSvg;
       const heroSubtitle = document.getElementById('modalHeroSubtitle');
       if (heroSubtitle) heroSubtitle.textContent = modalVisual.subtitle;
+      const modalScale = getScaleMeta(evt.scale || resolveEventScale(evt.tags, evt.title, evt.venue, evt.description));
+      const modalScaleBadge = document.getElementById('modalScaleBadge');
+      if (modalScaleBadge) {
+        modalScaleBadge.textContent = modalScale.modalLabel;
+        modalScaleBadge.className = modalScale.modalClass;
+      }
 
       const modalCatBadge = document.getElementById('modalCategoryBadge');
       if (modalCatBadge) {
@@ -2756,6 +2869,14 @@
         });
       });
 
+      // 大規模イベントのみトグル
+      document.getElementById('largeOnlyBtn').addEventListener('click', () => {
+        state.largeOnly = !state.largeOnly;
+        updateLargeOnlyUi();
+        saveFilterPreferences();
+        renderApp({ refetch: false });
+      });
+
       // 長期イベントを隠す（単発・短期のみ）トグル
       document.getElementById('hideLongTermBtn').addEventListener('click', () => {
         state.hideLongTerm = !state.hideLongTerm;
@@ -2823,6 +2944,7 @@
         state.selectedTags = [];
         state.favoritesOnly = false;
         state.hideLongTerm = false;
+        state.largeOnly = false;
         updateFavoritesFilterUi();
         syncFilterControlsUi();
         saveFilterPreferences();
